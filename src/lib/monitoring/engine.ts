@@ -1,0 +1,144 @@
+import { supabase } from '@/lib/db/supabase'
+import { getSourceAdapter } from '@/lib/adapters/sources'
+import { validateAndNormalizeObservation, getPreviousObservation } from '@/lib/validation/engine'
+import { checkAndHealIfNeeded } from '@/lib/healing/engine'
+import { checkAndTriggerAlerts } from '@/lib/notifications/alerts'
+import { runScraper } from '@/lib/brightdata/client'
+import type { MonitorRunResult } from '@/types'
+
+export async function runMonitorSource(monitorSourceId: string): Promise<MonitorRunResult> {
+  const startTime = Date.now()
+  console.log(`[PULSE] Monitor started`)
+
+  const { data: monitorSource } = await supabase
+    .from('monitor_sources')
+    .select('*, monitors(*, products(*), product_variants(*)), scraper_collectors(*)')
+    .eq('id', monitorSourceId)
+    .single()
+
+  if (!monitorSource) throw new Error(`Monitor source not found: ${monitorSourceId}`)
+  if (!monitorSource.monitors.is_active) return { success: false, observations: [], errors: ['Monitor is inactive'], healingTriggered: false }
+
+  const collector = monitorSource.scraper_collectors?.[0]
+  if (!collector) {
+    return { success: false, observations: [], errors: ['No scraper configured. Please create a new monitor.'], healingTriggered: false }
+  }
+
+  console.log(`[PULSE] Source: ${monitorSource.source_name}`)
+  console.log(`[PULSE] Collector: ${collector.collector_id}`)
+  console.log(`[PULSE] Scrape started`)
+
+  const { data: scrapeRun } = await supabase.from('scrape_runs').insert({
+    monitor_source_id: monitorSourceId, collector_id: collector.collector_id,
+    status: 'running', started_at: new Date().toISOString(),
+  }).select().single()
+
+  try {
+    const monitor = monitorSource.monitors
+    const adapter = getSourceAdapter(monitorSource.source_type)
+    const product = {
+      name: monitor.products.name,
+      variant: monitor.product_variants?.storage,
+      color: monitor.product_variants?.color,
+      sku: monitor.product_variants?.sku,
+    }
+    const targetUrl = adapter.buildTargetUrl(product, monitorSource.country)
+
+    const rawData = await runScraper(collector.collector_id, targetUrl)
+
+    console.log(`[PULSE] Extraction completed`)
+
+    if (!rawData.length) throw new Error('No observations returned from scraper')
+
+    const observation = adapter.normalizeObservation(rawData[0], monitorSource.source_type, targetUrl)
+    const prevObs = await getPreviousObservation(monitorSourceId)
+
+    const validationResult = await validateAndNormalizeObservation(observation, {
+      monitorId: monitor.id, monitorSourceId, productId: monitor.product_id, variantId: monitor.variant_id,
+      previousObservation: prevObs ? { price: Number(prevObs.price), currency: prevObs.currency, availability: prevObs.availability, observedAt: prevObs.observed_at } : undefined,
+    })
+
+    if (validationResult.status === 'FAILED') {
+      console.log(`[PULSE] Validation failed`)
+      validationResult.errors.forEach(e => console.log(`[PULSE] ${e}`))
+
+      await supabase.from('scrape_runs').update({
+        status: 'failed', completed_at: new Date().toISOString(), duration_ms: Date.now() - startTime,
+        validation_status: 'FAILED', error_message: validationResult.errors.join('; '), raw_response: rawData[0] as any,
+      }).eq('id', scrapeRun.id)
+
+      const healingResult = await checkAndHealIfNeeded(monitorSourceId, collector.collector_id, validationResult)
+      await supabase.from('monitor_sources').update({ last_failure_at: new Date().toISOString(), last_run_at: new Date().toISOString() }).eq('id', monitorSourceId)
+      return { success: false, observations: [], errors: validationResult.errors, healingTriggered: healingResult.healed, healingEventId: healingResult.result?.healingEventId }
+    }
+
+    console.log(`[PULSE] Validation passed`)
+
+    const { data: savedObs } = await supabase.from('price_observations').insert({
+      monitor_id: monitor.id, monitor_source_id: monitorSourceId, product_id: monitor.product_id,
+      variant_id: monitor.variant_id, price: validationResult.normalizedData.price, currency: validationResult.normalizedData.currency,
+      availability: validationResult.normalizedData.availability, image_url: validationResult.normalizedData.imageUrl,
+      product_url: validationResult.normalizedData.productUrl, source: validationResult.normalizedData.source,
+      observed_at: new Date().toISOString(), validation_status: validationResult.status,
+      raw_data: validationResult.normalizedData.rawData, validation_errors: validationResult.normalizedData.validationErrors,
+    }).select().single()
+
+    await checkAndTriggerAlerts(savedObs)
+
+    await supabase.from('scrape_runs').update({
+      status: 'completed', completed_at: new Date().toISOString(), duration_ms: Date.now() - startTime,
+      items_found: rawData.length, validation_status: validationResult.status, raw_response: rawData[0] as any,
+    }).eq('id', scrapeRun.id)
+
+    await supabase.from('monitor_sources').update({
+      last_success_at: new Date().toISOString(), last_run_at: new Date().toISOString(), healing_attempts: 0,
+    }).eq('id', monitorSourceId)
+
+    const { data: mon } = await supabase.from('monitors').select('frequency_minutes').eq('id', monitor.id).single()
+    if (mon) {
+      await supabase.from('monitors').update({
+        last_run_at: new Date().toISOString(),
+        next_run_at: new Date(Date.now() + mon.frequency_minutes * 60 * 1000).toISOString(),
+      }).eq('id', monitor.id)
+    }
+
+    console.log(`[PULSE] Current price: ${formatPrice(validationResult.normalizedData.price, validationResult.normalizedData.currency)}`)
+    console.log(`[PULSE] Monitor continuing`)
+
+    return { success: true, observations: [savedObs as any], errors: [], healingTriggered: false }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : 'Unknown error'
+    console.log(`[PULSE] Scrape failed: ${msg}`)
+
+    await supabase.from('scrape_runs').update({
+      status: 'error', completed_at: new Date().toISOString(), duration_ms: Date.now() - startTime, error_message: msg,
+    }).eq('id', scrapeRun.id)
+
+    await supabase.from('monitor_sources').update({ last_failure_at: new Date().toISOString(), last_run_at: new Date().toISOString() }).eq('id', monitorSourceId)
+    return { success: false, observations: [], errors: [msg], healingTriggered: false }
+  }
+}
+
+export async function runAllActiveMonitors(): Promise<void> {
+  const { data: monitors } = await supabase
+    .from('monitors')
+    .select('*, sources:monitor_sources!inner(*, scraper_collectors(*))')
+    .eq('is_active', true)
+    .or('next_run_at.is.null,next_run_at.lte.' + new Date().toISOString())
+
+  if (!monitors) return
+
+  for (const monitor of monitors) {
+    const sources = (monitor as any).sources || []
+    for (const source of sources) {
+      if (source.scraper_collectors?.length > 0) {
+        try { await runMonitorSource(source.id) }
+        catch (error) { console.error(`[PULSE] Error running source ${source.id}:`, error) }
+      }
+    }
+  }
+}
+
+function formatPrice(price: number, currency: string): string {
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(price)
+}
