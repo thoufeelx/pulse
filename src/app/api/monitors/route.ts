@@ -14,6 +14,31 @@ export async function GET() {
   return NextResponse.json(monitors)
 }
 
+async function getOrCreateSharedScraper(
+  sourceType: string,
+  targetUrl: string,
+  description: string
+): Promise<{ collector_id: string; isNew: boolean } | null> {
+  if (!isBrightDataConfigured()) return null
+
+  const { data: existing } = await supabase
+    .from('scraper_collectors')
+    .select('collector_id, status')
+    .eq('source', sourceType)
+    .eq('status', 'active')
+    .limit(1)
+    .single()
+
+  if (existing?.collector_id) {
+    console.log(`[PULSE] Reusing existing ${sourceType} scraper: ${existing.collector_id}`)
+    return { collector_id: existing.collector_id, isNew: false }
+  }
+
+  console.log(`[PULSE] Creating new ${sourceType} scraper...`)
+  const result = await createScraper(targetUrl, description)
+  return { collector_id: result.collector_id, isNew: true }
+}
+
 export async function POST(request: NextRequest) {
   const body = await request.json()
   const validation = MonitorCreateSchema.safeParse(body)
@@ -54,10 +79,10 @@ export async function POST(request: NextRequest) {
       let collectorId: string | null = null
       if (isBrightDataConfigured()) {
         try {
-          const result = await createScraper(source.target_url, description)
-          collectorId = result.collector_id
+          const result = await getOrCreateSharedScraper(source.source_name, source.target_url, description)
+          collectorId = result?.collector_id || null
         } catch (err) {
-          console.error(`[PULSE] Failed to create scraper for ${source.source_type}:`, err)
+          console.error(`[PULSE] Failed to get/create scraper for ${source.source_type}:`, err)
         }
       }
 

@@ -10,3 +10,62 @@
  ✓ Ready in 4.1s
  ○ Compiling / ...
  ✓ Compiled / in 9.2s (518 modules)
+ GET / 200 in 9525ms
+ ✓ Compiled in 334ms (264 modules)
+ ○ Compiling /api/monitors ...
+ ✓ Compiled /api/monitors in 977ms (109 modules)
+ POST /api/monitors 201 in 4955ms
+ ○ Compiling /create ...
+ ✓ Compiled /create in 955ms (537 modules)
+ GET /create 200 in 1337ms
+ ✓ Compiled in 459ms (283 modules)
+ ✓ Compiled /api/products in 204ms (329 modules)
+ GET /api/products?q=samsu 200 in 2432ms
+ GET /api/products?q=samsung%20 200 in 162ms
+ ✓ Compiled /api/monitors in 111ms (342 modules)
+ POST /api/monitors 201 in 1388ms
+ ○ Compiling /monitor/[id] ...
+ ✓ Compiled /monitor/[id] in 774ms (668 modules)
+ ✓ Compiled /api/monitors/[id]/history in 136ms (367 modules)
+ ✓ Compiled (369 modules)
+ GET /api/monitors/55f83be7-aa1d-4301-84ff-b37bb6b77a78/history?range=30d 200 in 1392ms
+ GET /api/monitors/55f83be7-aa1d-4301-84ff-b37bb6b77a78/history?range=30d 200 in 121ms
+ GET /api/monitors/55f83be7-aa1d-4301-84ff-b37bb6b77a78 200 in 1613ms
+ GET /api/monitors/55f83be7-aa1d-4301-84ff-b37bb6b77a78/history?range=30d 200 in 126ms
+ GET /api/monitors/55f83be7-aa1d-4301-84ff-b37bb6b77a78/history?range=30d 200 in 109ms
+ GET /api/monitors/55f83be7-aa1d-4301-84ff-b37bb6b77a78 200 in 305ms
+ ✓ Compiled / in 152ms (380 modules)
+ GET /api/monitors 200 in 1122ms
+ ✓ Compiled in 707ms (591 modules)
+ ✓ Compiled in 274ms (303 modules)
+ ✓ Compiled in 2.1s (591 modules)
+ ✓ Compiled in 1159ms (591 modules)
+ ✓ Compiled in 1716ms (591 modules)
+ ○ Compiling /api/monitors/[id]/alerts ...
+ ✓ Compiled /api/monitors/[id]/alerts in 1350ms (373 modules)
+ POST /api/monitors/55f83be7-aa1d-4301-84ff-b37bb6b77a78/alerts 201 in 6283ms
+ ○ Compiling /api/monitors/[id]/run ...
+ ✓ Compiled /api/monitors/[id]/run in 2s (429 modules)
+[PULSE] Monitor started
+[PULSE] Source: Flipkart
+[PULSE] Collector: c_flipkart_f038b0b7
+[PULSE] Scrape started
+[PULSE] Scrape failed: runCollector failed: 404 Collector not found
+ POST /api/monitors/55f83be7-aa1d-4301-84ff-b37bb6b77a78/run 200 in 9472ms
+ ✓ Compiled in 385ms (288 modules)
+ ✓ Compiled in 439ms (303 modules)
+ ✓ Compiled in 306ms (303 modules)
+ GET / 200 in 160ms
+ ○ Compiling /_not-found ...
+ ✓ Compiled /_not-found in 1061ms (594 modules)
+ GET /_next/static/css/app/layout.css?v=1787067691242 404 in 1271ms
+ GET /_next/static/chunks/main-app.js?v=1787067691242 404 in 533ms
+ GET /_next/static/chunks/webpack.js?v=1787067691242 404 in 1268ms
+ GET /_next/static/chunks/app/page.js 404 in 521ms
+ GET /_next/static/chunks/app-pages-internals.js 404 in 533ms
+ GET / 200 in 76ms
+ GET /_next/static/css/app/layout.css?v=1787067694314 404 in 34ms
+ GET /_next/static/chunks/app/page.js 404 in 50ms
+ GET /_next/static/chunks/main-app.js?v=1787067694314 404 in 53ms
+ GET /_next/static/chunks/app-pages-internals.js 404 in 47ms
+^C^C
