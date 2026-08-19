@@ -41,25 +41,63 @@ async function getOrCreateSharedScraper(
 
 export async function POST(request: NextRequest) {
   const body = await request.json()
-  const validation = MonitorCreateSchema.safeParse(body)
-  if (!validation.success) return NextResponse.json({ error: 'Invalid input', details: validation.error.flatten() }, { status: 400 })
 
-  const { productId, variantId, country, name, frequencyMinutes, sources } = validation.data
+  let productId = body.productId
+  let product: any = null
 
-  const { data: product } = await supabase.from('products').select('*').eq('id', productId).single()
+  if (body.product) {
+    const { data: existing } = await supabase
+      .from('products')
+      .select('id')
+      .eq('name', body.product.name)
+      .limit(1)
+      .single()
+
+    if (existing) {
+      productId = existing.id
+      product = existing
+    } else {
+      const { data: newProduct } = await supabase.from('products').insert({
+        name: body.product.name,
+        brand: body.product.brand || body.product.name.split(' ')[0],
+        model: body.product.model,
+        image_url: body.product.imageUrl || null,
+        description: body.product.description || null,
+      }).select().single()
+      product = newProduct
+      productId = newProduct?.id
+    }
+  }
+
+  if (!productId) {
+    const validation = MonitorCreateSchema.safeParse(body)
+    if (!validation.success) return NextResponse.json({ error: 'Invalid input', details: validation.error.flatten() }, { status: 400 })
+    productId = validation.data.productId
+  }
+
+  if (!product) {
+    const { data: p } = await supabase.from('products').select('*').eq('id', productId).single()
+    product = p
+  }
   if (!product) return NextResponse.json({ error: 'Product not found' }, { status: 404 })
 
+  const { variantId, country = 'IN', name, frequencyMinutes = 60, sources } = body
+
   const { data: monitor } = await supabase.from('monitors').insert({
-    user_id: 'default-user', product_id: productId, variant_id: variantId,
-    country, name: name || `${product.name}${variantId ? ' - selected variant' : ''}`,
+    user_id: 'default-user', product_id: productId, variant_id: variantId || null,
+    country, name: name || product.name,
     frequency_minutes: frequencyMinutes,
   }).select().single()
 
   if (!monitor) return NextResponse.json({ error: 'Failed to create monitor' }, { status: 500 })
 
-  const sourceInserts = sources.map(s => ({
-    monitor_id: monitor.id, source_type: s.sourceType, source_name: s.sourceName,
-    target_url: s.targetUrl, country: s.country,
+  const sourceList = sources?.length
+    ? sources
+    : [{ sourceType: 'AMAZON', sourceName: 'Amazon', targetUrl: `https://www.amazon.in/s?k=${encodeURIComponent(product.name)}`, country }]
+
+  const sourceInserts = sourceList.map((s: any) => ({
+    monitor_id: monitor.id, source_type: s.sourceType, source_name: s.sourceName || s.sourceType,
+    target_url: s.targetUrl || `https://www.amazon.in/s?k=${encodeURIComponent(product.name)}`, country: s.country || country,
   }))
 
   const { data: createdSources } = await supabase.from('monitor_sources').insert(sourceInserts).select()
@@ -68,12 +106,7 @@ export async function POST(request: NextRequest) {
     const collectorInserts = []
     for (const source of createdSources) {
       const adapter = getSourceAdapter(source.source_type)
-      const productObj = {
-        name: product.name,
-        variant: variantId ? (product as any).storage : undefined,
-        color: variantId ? (product as any).color : undefined,
-        sku: variantId ? (product as any).sku : undefined,
-      }
+      const productObj = { name: product.name }
       const description = adapter.buildScraperDescription(productObj, country)
 
       let collectorId: string | null = null
@@ -98,5 +131,5 @@ export async function POST(request: NextRequest) {
     await supabase.from('scraper_collectors').insert(collectorInserts)
   }
 
-  return NextResponse.json({ ...monitor, sources: createdSources }, { status: 201 })
+  return NextResponse.json({ ...monitor, sources: createdSources, product }, { status: 201 })
 }
