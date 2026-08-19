@@ -1,15 +1,16 @@
 import type { Metadata } from 'next'
-import { Plus_Jakarta_Sans } from 'next/font/google'
+import { Inter, Poppins } from 'next/font/google'
 import './globals.css'
 
-const plusJakarta = Plus_Jakarta_Sans({
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
+const poppins = Poppins({
   subsets: ['latin'],
-  variable: '--font-sans',
+  weight: ['300', '400', '500', '600', '700'],
+  variable: '--font-poppins',
 })
 
 export const metadata: Metadata = {
-  title: 'PULSE - Product Monitoring Platform',
-  description: 'Keep watching. We\'ll handle the web.',
+  title: 'PULSE',
 }
 
 export default function RootLayout({
@@ -18,11 +19,15 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className={plusJakarta.variable}>
-      <body className="font-sans antialiased">
-        <div className="min-h-screen bg-background">
-          {children}
-        </div>
+    <html lang="en" className={`${inter.variable} ${poppins.variable}`}>
+      <body
+        style={{
+          margin: 0,
+          background: '#000',
+          overflowX: 'hidden',
+        }}
+      >
+        {children}
       </body>
     </html>
   )

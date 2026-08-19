@@ -1,0 +1,352 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+
+const REVEAL_AT = 0.42
+const HIDE_AT = 0.54
+const SECOND_REVEAL_AT = 0.60
+const SECOND_HIDE_AT = 0.88
+const TITLE_FADE_IN_START = 0.02
+const TITLE_FADE_IN_END = 0.32
+const TITLE_FADE_OUT_START = 0.36
+const TITLE_FADE_OUT_END = 0.42
+
+const CSS = `
+*{box-sizing:border-box; margin:0; padding:0;}
+:root{
+  --ph-text:#fff;
+  --ph-muted:rgba(255,255,255,0.6);
+  --ph-red:#ff3b3b;
+  --ph-red-dim:#6e1f1f;
+  --ph-hair:rgba(244,246,242,0.12);
+}
+.ph-card{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(40px,4vw,64px) clamp(48px,5vw,110px) clamp(26px,2vw,40px);}
+.ph-header{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:10;}
+.ph-logo{display:flex;align-items:center;gap:8px;font-family:var(--font-poppins),'Poppins',sans-serif;font-weight:700;font-size:clamp(15px,1.1vw,24px);letter-spacing:.5px;color:var(--ph-text);cursor:pointer;pointer-events:auto;transition:opacity .2s;}
+.ph-logo:hover{opacity:.7;}
+.ph-logo .mark{width:clamp(20px,1.4vw,28px);height:clamp(20px,1.4vw,28px);border:1.5px solid var(--ph-text);border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:clamp(10px,0.7vw,13px);}
+.ph-logo .dna{color:var(--ph-muted);font-weight:500;margin-left:-2px;}
+.ph-contact{display:flex;align-items:center;gap:10px;background:rgba(244,246,242,0.06);border:1px solid var(--ph-hair);padding:clamp(5px,0.4vw,8px) clamp(5px,0.4vw,8px) clamp(5px,0.4vw,8px) clamp(14px,1vw,22px);border-radius:30px;font-size:clamp(12.5px,0.9vw,17px);color:var(--ph-text);cursor:pointer;pointer-events:auto;transition:background .35s cubic-bezier(.22,1,.36,1),border-color .35s cubic-bezier(.22,1,.36,1),box-shadow .35s cubic-bezier(.22,1,.36,1),transform .25s cubic-bezier(.22,1,.36,1);}
+.ph-contact:hover{background:rgba(255,59,59,0.12);border-color:rgba(255,59,59,0.5);box-shadow:0 0 20px rgba(255,59,59,0.28);transform:translateY(-2px);}
+.ph-contact:active{transform:translateY(0) scale(.97);}
+.ph-contact .dot{width:clamp(26px,1.6vw,32px);height:clamp(26px,1.6vw,32px);background:var(--ph-red);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#08120a;font-size:clamp(13px,0.8vw,16px);transition:transform .4s cubic-bezier(.22,1,.36,1);}
+.ph-contact:hover .dot{transform:rotate(45deg);}
+.ph-nav{display:flex;align-items:center;gap:clamp(22px,2vw,42px);font-size:clamp(12.5px,0.9vw,17px);color:var(--ph-text);position:absolute;left:50%;transform:translateX(-50%);}
+.ph-nav span{cursor:pointer;pointer-events:auto;position:relative;padding:4px 2px;color:var(--ph-text);transition:color .35s cubic-bezier(.22,1,.36,1);}
+.ph-nav span::after{content:"";position:absolute;left:0;bottom:-2px;width:100%;height:1.5px;background:var(--ph-red);transform:scaleX(0);transform-origin:right;transition:transform .4s cubic-bezier(.22,1,.36,1);}
+.ph-nav span:hover::after,.ph-nav span:active::after{transform:scaleX(1);transform-origin:left;}
+.ph-nav span:hover,.ph-nav span:active{color:var(--ph-red);}
+.ph-nav span.active{color:var(--ph-red);}
+.ph-nav span.active::after{transform:scaleX(1);transform-origin:left;}
+.ph-main{position:relative;z-index:5;display:flex;flex-direction:column;flex:1;}
+.ph-bg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
+.ph-bg span{position:absolute;color:var(--ph-red);font-family:var(--font-poppins),'Poppins',sans-serif;opacity:.18;display:block;animation:ph-drift 7s ease-in-out infinite;}
+.ph-bg .ring{border:1.5px solid var(--ph-red);border-radius:50%;opacity:.16;}
+@keyframes ph-drift{0%,100%{transform:translateY(0) rotate(0);opacity:.12;}50%{transform:translateY(-18px) rotate(12deg);opacity:.32;}}
+@keyframes ph-drift-slow{0%,100%{transform:translateY(0) scale(1);opacity:.10;}50%{transform:translateY(14px) scale(1.08);opacity:.26;}}
+.ph-eyebrow{font-size:clamp(10.5px,0.8vw,14px);letter-spacing:clamp(2.5px,0.2vw,4px);color:var(--ph-muted);border-top:1px solid var(--ph-hair);border-bottom:1px solid var(--ph-hair);display:inline-block;padding:clamp(5px,0.4vw,8px) 0;margin-bottom:clamp(30px,2.5vw,44px);}
+.ph-eyebrow-red{font-size:clamp(10.5px,0.8vw,14px);letter-spacing:clamp(2.5px,0.2vw,4px);color:var(--ph-red);border-top:1px solid var(--ph-red);border-bottom:1px solid var(--ph-red);display:inline-block;padding:clamp(5px,0.4vw,8px) 0;margin-bottom:clamp(24px,2vw,32px);}
+.ph-headline-sub{font-family:var(--font-inter),'Inter',sans-serif;font-size:clamp(13px,1vw,17px);line-height:1.7;color:var(--ph-muted);font-weight:400;max-width:clamp(220px,22vw,400px);margin-top:clamp(16px,1.5vw,24px);letter-spacing:0;text-align:justify;}
+.ph-hero-row{display:flex;align-items:flex-end;justify-content:space-between;gap:clamp(30px,3vw,60px);}
+.ph-section{position:absolute;left:0;right:0;top:50%;transform:translateY(calc(-50% + 40px));}
+.ph-section-upper{position:absolute;left:0;right:0;top:50%;transform:translateY(calc(-50% - 30px));}
+.ph-headline{
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-weight:400;
+  font-size: clamp(48px, 6.5vw, 144px);
+  line-height:1.05;
+  letter-spacing:-1px;
+  color:var(--ph-text);
+}
+.ph-headline-right{text-align:left;}
+.ph-headline-sm{
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-weight:400;
+  font-size: clamp(20px, 2.2vw, 38px);
+  line-height:1.2;
+  letter-spacing:-0.3px;
+  color:var(--ph-text);
+}
+.ph-cta-row{margin-top:clamp(46px,4vw,64px);}
+.ph-cta{display:inline-flex;align-items:center;gap:clamp(12px,1vw,18px);background:var(--ph-text);color:#0c0f0d;padding:clamp(5px,0.4vw,8px) clamp(5px,0.4vw,8px) clamp(5px,0.4vw,8px) clamp(20px,1.4vw,30px);border-radius:30px;font-size:clamp(13px,0.9vw,18px);font-weight:500;cursor:pointer;pointer-events:auto;border:none;transition:background .35s cubic-bezier(.22,1,.36,1),box-shadow .35s cubic-bezier(.22,1,.36,1),transform .25s cubic-bezier(.22,1,.36,1);}
+.ph-cta:hover{background:var(--ph-red);color:#fff;box-shadow:0 0 26px rgba(255,59,59,0.45);transform:translateY(-2px);}
+.ph-cta:active{transform:translateY(0) scale(.97);}
+.ph-cta .dot{width:clamp(28px,1.8vw,36px);height:clamp(28px,1.8vw,36px);background:var(--ph-red);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#08120a;font-size:clamp(14px,0.9vw,18px);transition:transform .4s cubic-bezier(.22,1,.36,1),background .35s cubic-bezier(.22,1,.36,1);}
+.ph-cta:hover .dot{background:#fff;color:var(--ph-red);transform:rotate(45deg);}
+.ph-footer{display:flex;align-items:center;justify-content:space-between;position:fixed;bottom:0;left:0;right:0;z-index:25;padding:0 clamp(48px,5vw,110px) clamp(26px,2vw,40px);}
+.ph-scroll{font-size:clamp(11.5px,0.7vw,14px);color:var(--ph-muted);display:flex;align-items:center;gap:8px;}
+.ph-title{
+  position:fixed;
+  inset:0;
+  z-index:15;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-weight:700;
+  font-size:clamp(100px,15vw,280px);
+  letter-spacing:clamp(6px,1.2vw,24px);
+  color:var(--ph-text);
+  text-transform:uppercase;
+  pointer-events:none;
+  transition:opacity .25s linear;
+}
+.ph-reveal{opacity:0;transform:translateY(26px);transition:opacity .8s cubic-bezier(.22,1,.36,1),transform .8s cubic-bezier(.22,1,.36,1);}
+.ph-reveal.show{opacity:1;transform:translateY(0);}
+@media (max-width:720px){
+  .ph-card{padding:24px 20px;}
+  .ph-nav{display:none;}
+  .ph-headline{font-size: clamp(32px, 8vw, 44px);}
+  .ph-hero-row{gap:14px;}
+}
+
+/* Portrait lock overlay */
+.ph-portrait-lock{
+  position:fixed;inset:0;z-index:1000;
+  background:#000;color:#fff;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-family:var(--font-inter),'Inter',sans-serif;
+  text-align:center;padding:24px;
+}
+.ph-portrait-lock svg{width:80px;height:80px;margin-bottom:24px;color:var(--ph-red);animation:rotate-hint 2s ease-in-out infinite;}
+@keyframes rotate-hint{0%,100%{transform:rotate(-15deg);}50%{transform:rotate(15deg);}}
+.ph-portrait-lock h2{font-size:clamp(20px,5vw,28px);margin-bottom:12px;font-weight:600;}
+.ph-portrait-lock p{font-size:clamp(14px,3.5vw,18px);color:var(--ph-muted);max-width:280px;line-height:1.5}
+`
+
+export default function HeroOverlay() {
+  const revealedRef = useRef(false)
+  const [revealed, setRevealed] = useState(false)
+  const secondRevealedRef = useRef(false)
+  const [secondRevealed, setSecondRevealed] = useState(false)
+  const [titleOpacity, setTitleOpacity] = useState(0)
+  const [monitorActive, setMonitorActive] = useState(false)
+  const [isPortraitMobile, setIsPortraitMobile] = useState(false)
+
+  // Scroll reveal + portrait detection
+  useEffect(() => {
+    let raf = 0
+
+    const checkScreen = () => {
+      const isPortrait = window.innerHeight > window.innerWidth
+      setIsPortraitMobile(isPortrait)
+    }
+
+    const onScroll = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        const max = document.documentElement.scrollHeight - window.innerHeight
+        const progress = max > 0 ? window.scrollY / max : 0
+
+        // Title: fade in after ~2-3 scrolls, fade out before first section and back at top
+        let titleOpacityValue = 0
+        if (progress > TITLE_FADE_IN_START && progress < TITLE_FADE_OUT_END) {
+          if (progress < TITLE_FADE_IN_END) {
+            titleOpacityValue = (progress - TITLE_FADE_IN_START) / (TITLE_FADE_IN_END - TITLE_FADE_IN_START)
+          } else if (progress < TITLE_FADE_OUT_START) {
+            titleOpacityValue = 1
+          } else {
+            titleOpacityValue = 1 - (progress - TITLE_FADE_OUT_START) / (TITLE_FADE_OUT_END - TITLE_FADE_OUT_START)
+          }
+        }
+        titleOpacityValue = Math.max(0, Math.min(1, titleOpacityValue))
+        setTitleOpacity((prev) => (Math.abs(prev - titleOpacityValue) > 0.01 ? titleOpacityValue : prev))
+
+        // First content: visible between REVEAL_AT and HIDE_AT
+        const shouldShow = progress >= REVEAL_AT && progress < HIDE_AT
+
+        if (shouldShow && !revealedRef.current) {
+          revealedRef.current = true
+          setRevealed(true)
+        } else if (!shouldShow && revealedRef.current) {
+          revealedRef.current = false
+          setRevealed(false)
+        }
+
+        // Second content: shows at SECOND_REVEAL_AT, stays while scrolling down, fades on scroll back up
+        const shouldShowSecond = progress >= SECOND_REVEAL_AT
+
+        if (shouldShowSecond && !secondRevealedRef.current) {
+          secondRevealedRef.current = true
+          setSecondRevealed(true)
+        } else if (!shouldShowSecond && secondRevealedRef.current) {
+          secondRevealedRef.current = false
+          setSecondRevealed(false)
+        }
+      })
+    }
+
+    const onResize = () => {
+      checkScreen()
+      onScroll()
+    }
+
+    checkScreen()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onResize, { passive: true })
+    onScroll()
+
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onResize)
+      cancelAnimationFrame(raf)
+    }
+  }, [])
+
+  const revealCls = () => (revealed ? 'ph-reveal show' : 'ph-reveal')
+  const secondRevealCls = () => (secondRevealed ? 'ph-reveal show' : 'ph-reveal')
+
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    setMonitorActive(false)
+  }
+
+  const scrollToAbout = () => {
+    const max = document.documentElement.scrollHeight - window.innerHeight
+    window.scrollTo({ top: max * 0.83, behavior: 'smooth' })
+    setMonitorActive(false)
+  }
+
+  const handleNavClick = (label: string) => {
+    if (label === 'Home') {
+      scrollToTop()
+    } else if (label === 'About us') {
+      scrollToAbout()
+    } else if (label === 'History') {
+      window.location.href = '/monitor'
+    } else if (label === 'Start Monitoring') {
+      const max = document.documentElement.scrollHeight - window.innerHeight
+      window.scrollTo({ top: max, behavior: 'smooth' })
+    }
+  }
+
+  if (isPortraitMobile) {
+    return (
+      <div className="ph-portrait-lock" style={{ pointerEvents: 'auto' }}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M17 18a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5h5"/>
+          <path d="M12 4v16"/>
+        </svg>
+        <h2>Rotate your device</h2>
+        <p>This experience is designed for a larger screen. Turn your phone to landscape for better performance.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 20,
+        fontFamily: 'var(--font-inter), "Inter", sans-serif',
+        color: '#fff',
+        pointerEvents: 'none',
+        textRendering: 'optimizeLegibility',
+      }}
+    >
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
+
+      <div className="ph-card">
+        <header className="ph-header">
+          <div className="ph-logo" onClick={scrollToTop}>
+            <span className="mark">::</span>
+            <span>PUL<span className="dna">SE</span></span>
+          </div>
+          <nav className="ph-nav">
+            <span onClick={() => handleNavClick('Home')}>Home</span>
+            <span onClick={() => handleNavClick('About us')}>About us</span>
+            <span onClick={() => handleNavClick('History')}>History</span>
+          </nav>
+          <div className="ph-contact" onClick={() => handleNavClick('Start Monitoring')}>
+            Start Monitoring
+            <span className="dot">↗</span>
+          </div>
+        </header>
+
+        <main className="ph-main">
+          <div className="ph-bg">
+            <span style={{ left: '6%', top: '62%', fontSize: 16, animationDuration: '6.5s', animationDelay: '0.3s' }}>✕</span>
+            <span style={{ left: '14%', top: '20%', fontSize: 11, animationDuration: '8s', animationDelay: '1.4s' }}>✕</span>
+            <span style={{ left: '2%', top: '85%', fontSize: 13, animationDuration: '7.2s', animationDelay: '0.8s' }}>○</span>
+            <span style={{ left: '80%', top: '70%', fontSize: 15, animationDuration: '7.6s', animationDelay: '0.5s' }}>✕</span>
+            <span style={{ left: '88%', top: '30%', fontSize: 12, animationDuration: '9s', animationDelay: '1.8s' }}>✕</span>
+            <span style={{ left: '73%', top: '90%', fontSize: 12, animationDuration: '6.8s', animationDelay: '1.1s' }}>○</span>
+            <span className="ring" style={{ left: '19%', top: '52%', width: 10, height: 10, animation: 'ph-drift-slow 8s ease-in-out infinite', animationDelay: '0.6s' }} />
+            <span className="ring" style={{ left: '83%', top: '52%', width: 12, height: 12, animation: 'ph-drift-slow 7.4s ease-in-out infinite', animationDelay: '1.3s' }} />
+          </div>
+
+          {/* PULSE Title - foggy top-to-bottom reveal on scroll */}
+          <div
+            className="ph-title"
+            style={{
+              opacity: titleOpacity,
+              WebkitMaskImage: `linear-gradient(to bottom, #000 0%, #000 ${Math.max(0, titleOpacity * 100 - 14)}%, transparent ${titleOpacity * 100 + 14}%)`,
+              maskImage: `linear-gradient(to bottom, #000 0%, #000 ${Math.max(0, titleOpacity * 100 - 14)}%, transparent ${titleOpacity * 100 + 14}%)`,
+            }}
+          >
+            PULSE
+          </div>
+
+          <div className="ph-section-upper">
+            <div className={revealCls()} style={{ transitionDelay: '0ms' }}>
+              <div className="ph-eyebrow">| &nbsp;PRODUCT MONITORING&nbsp; |</div>
+            </div>
+
+            <div className={revealCls()} style={{ transitionDelay: '120ms' }}>
+              <div className="ph-hero-row">
+                <div className="ph-headline">Never Miss<br />a Beat</div>
+                <div className="ph-headline ph-headline-right">
+                  on<br />the Web.
+                </div>
+              </div>
+            </div>
+
+            <div className={revealCls()} style={{ transitionDelay: '240ms' }}>
+              <div className="ph-cta-row">
+                <button className="ph-cta" onClick={() => handleNavClick('Monitor')}>
+                  Monitor
+                  <span className="dot">↗</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Second content section - SELF-HEALING / ALWAYS ON */}
+          <div className="ph-section">
+            <div className={secondRevealCls()} style={{ transitionDelay: '0ms' }}>
+              <div className="ph-hero-row" style={{ alignItems: 'flex-start', justifyContent: 'space-between', gap: 'clamp(40px,5vw,80px)' }}>
+                {/* Left side: ABOUT US */}
+                <div style={{ width: 'clamp(220px,22vw,400px)' }}>
+                  <div className="ph-eyebrow">| &nbsp;ABOUT US&nbsp; |</div>
+                  <div className="ph-headline-sm">
+                    Set It. Forget It. Get Notified.
+                  </div>
+                  <div className="ph-headline-sub">
+                    Search for a product, pick the exact variant, country, and source — PULSE checks it every single day and pings you the moment the price hits the number you set. No refreshing tabs, no missed drops.
+                  </div>
+                </div>
+
+                {/* Right side: SELF HEALING */}
+                <div style={{ width: 'clamp(220px,22vw,400px)' }}>
+                  <div className="ph-eyebrow">| &nbsp;SELF HEALING&nbsp; |</div>
+                  <div className="ph-headline-sm">
+                    Introducing Self Healing, for Answers That Hold Up
+                  </div>
+                  <div className="ph-headline-sub">
+                    When a scraper breaks — missing fields, malformed data, a layout shift — PULSE notices instantly and calls Bright Data's healing workflow to rebuild the extraction path automatically, so what you see stays trustworthy.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <footer className="ph-footer">
+          <div className="ph-scroll">↓ Scroll to explore</div>
+          <div style={{ width: 90 }} />
+        </footer>
+      </div>
+    </div>
+  )
+}
