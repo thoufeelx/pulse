@@ -89,6 +89,11 @@ function parseFlipkartHtml(html: string): LiveSearchResult[] {
   return results
 }
 
+export async function scrapeHtml(url: string, extraArgs = ''): Promise<string> {
+  const { stdout } = await execAsync(`bdata scrape "${url}" --format html ${extraArgs}`, { timeout: 90000, maxBuffer: 50 * 1024 * 1024 })
+  return stdout
+}
+
 export async function liveSearchProducts(query: string, source: 'AMAZON' | 'FLIPKART' = 'AMAZON'): Promise<LiveSearchResult[]> {
   const encoded = encodeURIComponent(query)
   const url = source === 'AMAZON'
@@ -96,7 +101,7 @@ export async function liveSearchProducts(query: string, source: 'AMAZON' | 'FLIP
     : `https://www.flipkart.com/search?q=${encoded}`
 
   console.log(`[SEARCH] ${source} query: "${query}"`)
-  const { stdout } = await execAsync(`bdata scrape "${url}" --format html`, { timeout: 90000, maxBuffer: 50 * 1024 * 1024 })
+  const stdout = await scrapeHtml(url)
 
   const results = source === 'AMAZON' ? parseAmazonHtml(stdout) : parseFlipkartHtml(stdout)
   console.log(`[SEARCH] ${source} found ${results.length} products`)

@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/db/supabase'
 import { MonitorCreateSchema } from '@/lib/validation/schemas'
-import { createScraper, isBrightDataConfigured } from '@/lib/brightdata/client'
+import { createScraper, isBrightDataConfigured, runScraper } from '@/lib/brightdata/client'
 import { getSourceAdapter } from '@/lib/adapters/sources'
+import { resolveProductUrl } from '@/lib/brightdata/google-search'
+import { scrapeProductDetails } from '@/lib/brightdata/details'
+import { classifyRetailer } from '@/lib/retailers'
 
 export async function GET() {
   const { data: monitors, error } = await supabase
@@ -12,6 +15,11 @@ export async function GET() {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json(monitors)
+}
+
+const PREFERRED_COLLECTORS: Record<string, string> = {
+  AMAZON: 'c_msznsliq1gnf06yiml',
+  FLIPKART: 'c_msznyy6a18dmlnld4l',
 }
 
 async function getOrCreateSharedScraper(
@@ -34,9 +42,93 @@ async function getOrCreateSharedScraper(
     return { collector_id: existing.collector_id, isNew: false }
   }
 
+  const preferred = PREFERRED_COLLECTORS[sourceType]
+  if (preferred) {
+    console.log(`[PULSE] Using preferred ${sourceType} scraper: ${preferred}`)
+    return { collector_id: preferred, isNew: false }
+  }
+
+  if (sourceType === 'WEB') {
+    console.log(`[PULSE] WEB scraper will be provisioned asynchronously`)
+    return null
+  }
+
   console.log(`[PULSE] Creating new ${sourceType} scraper...`)
   const result = await createScraper(targetUrl, description)
   return { collector_id: result.collector_id, isNew: true }
+}
+
+async function seedFirstObservation(monitor: any, source: any, productId: string, price: number, imageUrl?: string) {
+  try {
+    await supabase.from('price_observations').insert({
+      monitor_id: monitor.id,
+      monitor_source_id: source.id,
+      product_id: productId,
+      price,
+      currency: 'INR',
+      availability: 'in_stock',
+      image_url: imageUrl || null,
+      product_url: source.target_url,
+      source: source.source_name,
+      observed_at: new Date().toISOString(),
+      validation_status: 'VERIFIED',
+    })
+    console.log(`[PULSE] Seeded first observation for ${monitor.id} (₹${price})`)
+  } catch (error) {
+    console.error('[PULSE] Failed to seed observation:', error)
+  }
+}
+
+async function enrichWithDetails(monitor: any, source: any, productId: string, fallbackPrice?: number, fallbackImage?: string) {
+  try {
+    let details
+    try {
+      details = await scrapeProductDetails(source.target_url)
+    } catch {
+      console.log(`[PULSE] Unlocker blocked for ${source.source_name}, falling back to AI scraper...`)
+      const collector = await supabase
+        .from('scraper_collectors').select('collector_id').eq('monitor_source_id', source.id).single()
+      if (collector.data?.collector_id && !String(collector.data.collector_id).startsWith('pending_')) {
+        const raw = await runScraper(collector.data.collector_id, source.target_url)
+        const adapter = getSourceAdapter(source.source_type)
+        const obs = adapter.normalizeObservation(raw[0], source.source_name, source.target_url)
+        await supabase.from('price_observations').insert({
+          monitor_id: monitor.id, monitor_source_id: source.id, product_id: productId,
+          price: obs.price, currency: obs.currency, availability: obs.availability,
+          image_url: obs.imageUrl || null, product_url: obs.productUrl || source.target_url,
+          source: source.source_name, observed_at: new Date().toISOString(), validation_status: 'VERIFIED',
+        })
+      }
+      return
+    }
+
+    if (!details.name && !details.price && !details.imageUrl) return
+
+    const update: Record<string, unknown> = {}
+    if (details.imageUrl) update.image_url = details.imageUrl
+    if (details.description) update.description = details.description.slice(0, 1000)
+    if (details.brand) update.brand = details.brand
+    if (Object.keys(update).length > 0) {
+      await supabase.from('products').update(update).eq('id', productId)
+    }
+
+    if (details.price && details.price > 0) {
+      await supabase.from('price_observations').insert({
+        monitor_id: monitor.id, monitor_source_id: source.id, product_id: productId,
+        price: details.price, currency: details.currency || 'INR',
+        availability: details.availability ? (details.availability.toLowerCase().includes('out') ? 'out_of_stock' : 'in_stock') : 'in_stock',
+        image_url: details.imageUrl || null, product_url: source.target_url, source: source.source_name,
+        observed_at: new Date().toISOString(), validation_status: 'VERIFIED',
+        raw_data: { detail_scrape: true },
+      })
+      console.log(`[PULSE] Captured live price ₹${details.price} from ${source.source_name}`)
+    } else if (fallbackPrice) {
+      await seedFirstObservation(monitor, source, productId, fallbackPrice, fallbackImage)
+    }
+  } catch (error) {
+    console.error('[PULSE] Detail enrichment failed:', error)
+    if (fallbackPrice) await seedFirstObservation(monitor, source, productId, fallbackPrice, fallbackImage)
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -60,9 +152,7 @@ export async function POST(request: NextRequest) {
       const { data: newProduct } = await supabase.from('products').insert({
         name: body.product.name,
         brand: body.product.brand || body.product.name.split(' ')[0],
-        model: body.product.model,
         image_url: body.product.imageUrl || null,
-        description: body.product.description || null,
       }).select().single()
       product = newProduct
       productId = newProduct?.id
@@ -81,55 +171,91 @@ export async function POST(request: NextRequest) {
   }
   if (!product) return NextResponse.json({ error: 'Product not found' }, { status: 404 })
 
-  const { variantId, country = 'IN', name, frequencyMinutes = 60, sources } = body
+  const selectedSource = body.source || body.sources?.[0]
+  let targetUrl = selectedSource?.productUrl || selectedSource?.targetUrl || ''
+  const retailerInfo = selectedSource?.retailerType
+    ? classifyRetailer(selectedSource.retailer || selectedSource.productUrl || selectedSource.sourceName || '')
+    : classifyRetailer(targetUrl || (selectedSource?.retailer || product.name))
+
+  if (!targetUrl && selectedSource?.retailer) {
+    const retailerInfoForResolve = classifyRetailer(selectedSource.retailer)
+    targetUrl = (await resolveProductUrl(product.name, retailerInfoForResolve.domain)) || ''
+  }
+
+  const { variantId, country = 'IN', name, frequencyMinutes = 1440 } = body
 
   const { data: monitor } = await supabase.from('monitors').insert({
     user_id: 'default-user', product_id: productId, variant_id: variantId || null,
     country, name: name || product.name,
     frequency_minutes: frequencyMinutes,
+    next_run_at: new Date(Date.now() + frequencyMinutes * 60 * 1000).toISOString(),
   }).select().single()
 
   if (!monitor) return NextResponse.json({ error: 'Failed to create monitor' }, { status: 500 })
 
-  const sourceList = sources?.length
-    ? sources
-    : [{ sourceType: 'AMAZON', sourceName: 'Amazon', targetUrl: `https://www.amazon.in/s?k=${encodeURIComponent(product.name)}`, country }]
+  const { data: createdSource } = await supabase.from('monitor_sources').insert({
+    monitor_id: monitor.id,
+    source_type: retailerInfo.type,
+    source_name: retailerInfo.label,
+    target_url: targetUrl || `https://www.google.com/search?q=${encodeURIComponent(product.name)}`,
+    country,
+  }).select().single()
 
-  const sourceInserts = sourceList.map((s: any) => ({
-    monitor_id: monitor.id, source_type: s.sourceType, source_name: s.sourceName || s.sourceType,
-    target_url: s.targetUrl || `https://www.amazon.in/s?k=${encodeURIComponent(product.name)}`, country: s.country || country,
-  }))
+  if (!createdSource) return NextResponse.json({ error: 'Failed to create source' }, { status: 500 })
 
-  const { data: createdSources } = await supabase.from('monitor_sources').insert(sourceInserts).select()
-
-  if (createdSources) {
-    const collectorInserts = []
-    for (const source of createdSources) {
-      const adapter = getSourceAdapter(source.source_type)
-      const productObj = { name: product.name }
-      const description = adapter.buildScraperDescription(productObj, country)
-
-      let collectorId: string | null = null
-      if (isBrightDataConfigured()) {
-        try {
-          const result = await getOrCreateSharedScraper(source.source_name, source.target_url, description)
-          collectorId = result?.collector_id || null
-        } catch (err) {
-          console.error(`[PULSE] Failed to get/create scraper for ${source.source_type}:`, err)
-        }
-      }
-
-      collectorInserts.push({
-        monitor_source_id: source.id,
-        collector_id: collectorId || `pending_${source.source_type.toLowerCase()}_${source.id.slice(0, 8)}`,
-        source: source.source_name,
-        target_url: source.target_url,
-        status: collectorId ? 'active' : 'pending',
-        config: { zone: source.source_type === 'AMAZON' ? 'cli_unlocker' : 'cli_browser' },
-      })
+  let collectorId: string | null = null
+  if (isBrightDataConfigured()) {
+    try {
+      const adapter = getSourceAdapter(createdSource.source_type)
+      const description = adapter.buildScraperDescription({ name: product.name }, country)
+      const result = await getOrCreateSharedScraper(createdSource.source_type, createdSource.target_url, description)
+      collectorId = result?.collector_id || null
+    } catch (err) {
+      console.error(`[PULSE] Failed to get/create scraper for ${createdSource.source_type}:`, err)
     }
-    await supabase.from('scraper_collectors').insert(collectorInserts)
   }
 
-  return NextResponse.json({ ...monitor, sources: createdSources, product }, { status: 201 })
+  const collector = {
+    monitor_source_id: createdSource.id,
+    collector_id: collectorId || `pending_${createdSource.source_type.toLowerCase()}_${createdSource.id.slice(0, 8)}`,
+    source: createdSource.source_type,
+    target_url: createdSource.target_url,
+    status: collectorId ? 'active' : 'pending',
+    config: { zone: createdSource.source_type === 'AMAZON' ? 'cli_unlocker' : 'cli_browser' },
+  }
+  const { data: createdCollector } = await supabase.from('scraper_collectors').insert(collector).select().single()
+
+  if (createdSource.source_type === 'WEB' && !collectorId) {
+    void (async () => {
+      try {
+        const scraper = await createScraper(createdSource.target_url, 'Extract product name, brand, price with currency, availability, image URL, product page URL, and a short description from the given product page. Return one JSON object.')
+        if (scraper?.collector_id && createdCollector?.id) {
+          await supabase.from('scraper_collectors').update({
+            collector_id: scraper.collector_id, status: 'active',
+          }).eq('id', createdCollector.id)
+          console.log(`[PULSE] WEB scraper provisioned: ${scraper.collector_id}`)
+        }
+      } catch (error) {
+        console.error('[PULSE] WEB scraper provisioning failed:', error)
+      }
+    })()
+  }
+
+  const searchPrice = selectedSource?.price || body.product?.price
+  const searchImage = selectedSource?.imageUrl || body.product?.imageUrl
+  if (searchPrice && !targetUrl.includes('google.com/search')) {
+    void seedFirstObservation(monitor, createdSource, productId, searchPrice, searchImage)
+  }
+
+  if (!targetUrl.includes('google.com/search')) {
+    void enrichWithDetails(monitor, createdSource, productId, searchPrice, searchImage)
+  }
+
+  return NextResponse.json({
+    monitor,
+    source: createdSource,
+    collector: createdCollector,
+    product,
+    firstPrice: searchPrice || null,
+  }, { status: 201 })
 }

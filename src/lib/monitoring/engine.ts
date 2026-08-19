@@ -1,9 +1,10 @@
 import { supabase } from '@/lib/db/supabase'
-import { getSourceAdapter } from '@/lib/adapters/sources'
+import { getSourceAdapter, flattenOutput } from '@/lib/adapters/sources'
 import { validateAndNormalizeObservation, getPreviousObservation } from '@/lib/validation/engine'
 import { checkAndHealIfNeeded } from '@/lib/healing/engine'
 import { checkAndTriggerAlerts } from '@/lib/notifications/alerts'
 import { runScraper } from '@/lib/brightdata/client'
+import { scrapeProductDetails } from '@/lib/brightdata/details'
 import type { MonitorRunResult } from '@/types'
 
 export async function runMonitorSource(monitorSourceId: string): Promise<MonitorRunResult> {
@@ -23,6 +24,9 @@ export async function runMonitorSource(monitorSourceId: string): Promise<Monitor
   if (!collector) {
     return { success: false, observations: [], errors: ['No scraper configured. Please create a new monitor.'], healingTriggered: false }
   }
+  if (String(collector.collector_id).startsWith('pending_') && (monitorSource.source_type === 'AMAZON' || monitorSource.source_type === 'FLIPKART')) {
+    return { success: false, observations: [], errors: ['Collector is still being provisioned, will retry on next check'], healingTriggered: false }
+  }
 
   console.log(`[PULSE] Source: ${monitorSource.source_name}`)
   console.log(`[PULSE] Collector: ${collector.collector_id}`)
@@ -36,21 +40,35 @@ export async function runMonitorSource(monitorSourceId: string): Promise<Monitor
   try {
     const monitor = monitorSource.monitors
     const adapter = getSourceAdapter(monitorSource.source_type)
-    const product = {
+    const targetUrl = monitorSource.target_url || adapter.buildTargetUrl({
       name: monitor.products.name,
       variant: monitor.product_variants?.storage,
       color: monitor.product_variants?.color,
       sku: monitor.product_variants?.sku,
-    }
-    const targetUrl = adapter.buildTargetUrl(product, monitorSource.country)
+    }, monitorSource.country)
 
-    const rawData = await runScraper(collector.collector_id, targetUrl)
+    let rawData: unknown[]
+    if (monitorSource.source_type === 'AMAZON' || monitorSource.source_type === 'FLIPKART') {
+      rawData = await runScraper(collector.collector_id, targetUrl)
+    } else {
+      const details = await scrapeProductDetails(targetUrl)
+      rawData = [{
+        product_name: details.name,
+        brand: details.brand,
+        price: { value: details.price || 0, currency: details.currency || 'INR' },
+        availability: details.availability || 'In stock',
+        image_url: details.imageUrl,
+        product_url: targetUrl,
+        description: details.description,
+      }]
+    }
 
     console.log(`[PULSE] Extraction completed`)
 
     if (!rawData.length) throw new Error('No observations returned from scraper')
 
-    const observation = adapter.normalizeObservation(rawData[0], monitorSource.source_type, targetUrl)
+    const flattened = flattenOutput(rawData[0]) || rawData[0]
+    const observation = adapter.normalizeObservation(flattened, monitorSource.source_type, targetUrl)
     const prevObs = await getPreviousObservation(monitorSourceId)
 
     const validationResult = await validateAndNormalizeObservation(observation, {

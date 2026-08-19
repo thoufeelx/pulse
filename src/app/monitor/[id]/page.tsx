@@ -139,6 +139,13 @@ export default function MonitorDetailPage() {
                 <CardContent className="space-y-4">
                   {monitor.products?.description && <p className="text-muted-foreground">{monitor.products.description}</p>}
 
+                  {latestObs?.product_url && (
+                    <a href={latestObs.product_url} target="_blank" rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-pulse-600 hover:bg-pulse-700 text-white text-sm font-medium transition-colors">
+                      <ExternalLink className="w-4 h-4" />Buy on {latestObs.source || sources[0]?.source_name || 'store'}
+                    </a>
+                  )}
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div className="p-3 rounded-lg bg-muted/30">
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
@@ -215,6 +222,7 @@ export default function MonitorDetailPage() {
                         <PriceDisplay price={history?.summary?.currentPrice != null && history?.summary?.lowestPrice != null ? history.summary.currentPrice - history.summary.lowestPrice : null} currency={history?.summary?.currency} label="Change" size="sm" showChange={false} />
                       </div>
                       {latestObs && <div className="mt-4 pt-4 border-t text-sm text-muted-foreground">Last checked: {timeAgo(latestObs.observed_at)}</div>}
+                  {monitor.next_run_at && <div className="text-xs text-muted-foreground">Next automatic check: {new Date(monitor.next_run_at).toLocaleString()}</div>}
                     </CardContent>
                   </Card>
 

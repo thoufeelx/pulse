@@ -133,10 +133,68 @@ export class FlipkartAdapter implements SourceAdapter {
   }
 }
 
+export class GenericWebAdapter implements SourceAdapter {
+  readonly sourceType = 'WEB' as const
+  readonly sourceName = 'Web'
+
+  buildTargetUrl(product: { name: string; variant?: string; color?: string; sku?: string }, country: string): string {
+    return product.sku || ''
+  }
+
+  buildScraperDescription(product: { name: string; variant?: string; color?: string; sku?: string }, country: string): string {
+    return `Extract the product name, price with currency, availability, image URL, and product URL from the given product page`
+  }
+
+  normalizeObservation(rawData: unknown, source: string, targetUrl: string): ProductObservation {
+    const flattened = flattenOutput(rawData)
+    const data = (flattened || rawData) as Record<string, unknown>
+    return {
+      productName: extractString(data, ['product_name', 'title', 'product_title', 'name']) || 'Unknown Product',
+      brand: extractString(data, ['brand']),
+      model: extractString(data, ['model']),
+      variant: extractString(data, ['variant', 'storage', 'capacity']),
+      color: extractString(data, ['color', 'colour']),
+      price: extractPrice(data),
+      currency: extractCurrency(data),
+      availability: extractAvailability(data),
+      imageUrl: extractString(data, ['image_url', 'image', 'thumbnail']),
+      productUrl: extractString(data, ['product_url', 'product_page_url', 'url']) || targetUrl,
+      source,
+      scrapedAt: new Date().toISOString(),
+      rawData: data,
+    }
+  }
+}
+
+export function flattenOutput(rawData: unknown): Record<string, unknown> | null {
+  if (Array.isArray(rawData)) {
+    for (const item of rawData) {
+      const result = flattenOutput(item)
+      if (result) return result
+    }
+    const first = rawData[0]
+    if (typeof first === 'object' && first !== null) return first as Record<string, unknown>
+    return null
+  }
+  if (typeof rawData === 'object' && rawData !== null) {
+    const obj = rawData as Record<string, unknown>
+    const products = obj.products
+    if (Array.isArray(products) && products.length > 0) {
+      const result = flattenOutput(products[0])
+      if (result) {
+        return { ...obj, ...result, product_name: result.product_name || obj.product_name, price: result.price || obj.price }
+      }
+    }
+    return obj
+  }
+  return null
+}
+
 export function getSourceAdapter(sourceType: SourceType): SourceAdapter {
   switch (sourceType) {
     case 'AMAZON': return new AmazonAdapter()
     case 'FLIPKART': return new FlipkartAdapter()
+    case 'WEB': return new GenericWebAdapter()
     default: throw new Error(`Unknown source type: ${sourceType}`)
   }
 }

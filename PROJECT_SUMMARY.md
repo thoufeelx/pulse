@@ -3,26 +3,32 @@
 
 ---
 
-## 🎯 What PULSE Does
+## ⚡ What PULSE Does (Latest: Google-Powered Discovery)
 
-PULSE monitors product prices across **Amazon & Flipkart**, automatically detects when scrapers break due to site changes, and **self-heals using Bright Data's AI-powered Scraper Studio** — all without human intervention.
+Type any product → PULSE searches **Google live** (Web Unlocker, ~1 credit) and returns instant result cards with **image, name, live price, retailer badge** (Amazon, Flipkart, Croma, Samsung.com & more) and a **Monitor** button. Click Monitor → a "Starting monitoring" panel walks through linking the product page, scraping full details (image, description, buy link) from the retailer's site, capturing the first price, and scheduling **automatic daily checks** — all without leaving the page.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  USER CREATES MONITOR                                           │
-│    ├─ Select product (Samsung Galaxy S25 Ultra, iPhone 17 Pro)  │
-│    ├─ Choose variant (512GB Titanium Silver, etc.)              │
-│    ├─ Pick sources (Amazon, Flipkart)                           │
-│    └─ Set alert threshold (price drop, back in stock, etc.)     │
+│  USER SEARCHES (Google live, 1 credit)                          │
+│    ├─ Offers grid + carousel results parsed from HTML           │
+│    ├─ Card: image / name / ₹price / retailer badge / rating     │
+│    └─ [Monitor] button on every card                            │
+├─────────────────────────────────────────────────────────────────┤
+│  MONITOR CLICKED (instant, no waiting)                          │
+│    ├─ "Starting monitoring" — 5-step progress panel             │
+│    ├─ Direct product link resolved (even from carousel items)   │
+│    ├─ Detail scrape: JSON-LD image, description, live price     │
+│    ├─ First observation seeded VERIFIED from the card price     │
+│    └─ Daily monitoring scheduled (1440 min default)             │
 ├─────────────────────────────────────────────────────────────────┤
 │  SYSTEM TAKES OVER                                              │
-│    ├─ Creates/Reuses Bright Data scraper per source type        │
-│    ├─ Scheduler runs monitors automatically (every X minutes)   │
+│    ├─ AMAZON/FLIPKART → shared AI scrapers (1 per retailer)     │
+│    ├─ WEB (Croma/Samsung/etc) → unlocker JSON-LD detail scrape  │
+│    ├─ Scheduler runs automatically every frequency              │
 │    ├─ Validates every observation (price sanity, availability)  │
 │    ├─ If validation FAILS → Triggers self-healing               │
 │    │   └─ Bright Data AI analyzes what broke → generates fix    │
 │    │   └─ Fix auto-approved → scraper updated in-place          │
-│    │   └─ Next run uses healed scraper automatically            │
 │    └─ If price crosses threshold → Email + Webhook alert        │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -60,11 +66,16 @@ PULSE monitors product prices across **Amazon & Flipkart**, automatically detect
 
 ## 📦 Complete Feature List
 
-### 1. **Monitor Creation Flow** (`/create`)
-- 4-step wizard: Product → Variant → Sources → Review
-- Real-time product search from seeded catalog (18 products)
-- Source-specific target URL generation
-- **Shared scraper reuse**: Creates ONE Amazon scraper, ONE Flipkart scraper — all monitors share them
+### 1. **Google Live Search + One-Click Monitor** (`/` home)
+- Live Google search via Web Unlocker (`bdata scrape --format html --country in &gl=in&hl=en`)
+- Parses **offers grid** (direct retailer links, merchant, price, MRP) + **carousel** (name, price, rating, reviews, images)
+- Result cards: product image (or favicon), name, ₹price, retailer badge, rating/reviews, **Monitor** button
+- Card without a direct link → product URL resolved via follow-up Google search (1 credit)
+- Monitor click → instant 201, then UI polls `GET /api/monitors/[id]`:
+  5-step "Starting monitoring" panel (found on X → linking page → scraping details → first price → daily schedule)
+- Detail enrichment: JSON-LD `Product` scrape (image, description, brand, live price) — falls back to AI scraper
+- Credit-conserving: search 1, detail 1, monitoring 1 run/source/day
+- Retailer classification (`classifyRetailer`): 13 known Indian retailers → AMAZON / FLIPKART / WEB types
 
 ### 2. **Monitors Dashboard** (`/monitors`)
 - Clean card grid showing all monitors
@@ -74,6 +85,7 @@ PULSE monitors product prices across **Amazon & Flipkart**, automatically detect
 
 ### 3. **Monitor Detail** (`/monitor/[id]`)
 - **Header**: Product image, name, variant, country, live status badge, health bar
+- **Buy link**: "Buy on {retailer}" button → the live product page
 - **Price Overview**: Current / Lowest / Change with range selector (7d/30d/90d/all)
 - **Price Chart**: SVG line chart with price history
 - **Calendar Heatmap**: Daily price visualization
@@ -127,13 +139,18 @@ Re-run scraper → validate → VERIFIED?
 - Healing modifies the **same collector_id** — all monitors using it instantly benefit
 - Healing history stored in `healing_events` table with trigger reason, AI response, verification result
 
-### 7. **Bright Data CLI Integration** (`src/lib/brightdata/client.ts`)
+### 7. **Bright Data Integration** (`src/lib/brightdata/client.ts` + `unlocker.ts` + `google-search.ts` + `details.ts`)
 | Function | CLI Command | Purpose |
 |----------|-------------|---------|
 | `createScraper(url, desc)` | `bdata scraper create "url" "desc" --json` | Creates new AI-generated scraper |
 | `runScraper(id, url)` | `bdata scraper run <id> "url" --json` | Executes scraper, returns structured data |
 | `healScraper(id, reason)` | `bdata scraper heal <id> "reason" --json` | Requests AI fix for broken scraper |
 | `approveScraper(id)` | `bdata scraper approve <id> --json` | Approves AI-generated fix |
+| `scrapeHtml(url, args)` | `bdata scrape "url" --format html ...` | Web Unlocker: raw HTML for search & detail scrape |
+
+- **Google search modules**: `offers_grid` (direct retailer links, merchant via `data-report-feedback-about-context`, price via `aria-label="Current price: ₹X"`) + `carousel` (`<product-viewer-entrypoint` aria-label with name/price/rating/reviews)
+- **Detail scrape**: JSON-LD `@type: Product` (name, image, description) + og/meta price fallbacks
+- **Shared scraper reuse**: ONE scraper per source_type (AMAZON / FLIPKART / WEB) — all monitors share them; scraper creation is async (never blocks monitor creation); known-good collector IDs reused first
 
 - **Real scraper output format**:
 ```json
@@ -297,7 +314,7 @@ bdata scraper create "https://www.amazon.in/s?k=test" "Extract product data" --j
 | **Frontend** | `src/app/page.tsx`, `src/app/create/page.tsx`, `src/app/monitors/page.tsx`, `src/app/monitor/[id]/page.tsx` |
 | **Components** | `src/components/pulse/monitor-card.tsx`, `src/components/pulse/source-health.tsx`, `src/components/pulse/alert-form.tsx`, `src/components/pulse/price-chart.tsx`, `src/components/pulse/calendar-view.tsx` |
 | **API** | `src/app/api/monitors/route.ts`, `src/app/api/monitors/[id]/run/route.ts`, `src/app/api/internal/run-source/route.ts` |
-| **Bright Data** | `src/lib/brightdata/client.ts` |
+| **Bright Data** | `src/lib/brightdata/client.ts`, `src/lib/brightdata/unlocker.ts`, `src/lib/brightdata/google-search.ts`, `src/lib/brightdata/details.ts`, `src/lib/retailers.ts` |
 | **Monitoring** | `src/lib/monitoring/engine.ts` |
 | **Healing** | `src/lib/healing/engine.ts` |
 | **Alerts** | `src/lib/notifications/alerts.ts` |

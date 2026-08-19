@@ -30,7 +30,7 @@ export const MonitorCreateSchema = z.object({
   name: z.string().optional(),
   frequencyMinutes: z.number().int().positive().default(60),
   sources: z.array(z.object({
-    sourceType: z.enum(['AMAZON', 'FLIPKART']),
+    sourceType: z.enum(['AMAZON', 'FLIPKART', 'WEB']),
     sourceName: z.string().min(1),
     targetUrl: z.string().url(),
     country: z.string().min(1),

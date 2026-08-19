@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { liveSearchProducts } from '@/lib/brightdata/unlocker'
+import { googleSearchProducts } from '@/lib/brightdata/google-search'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
   const query = searchParams.get('q') || ''
-  const source = (searchParams.get('source') || 'AMAZON') as 'AMAZON' | 'FLIPKART'
 
   if (!query.trim()) return NextResponse.json([])
 
   try {
-    const results = await liveSearchProducts(query, source)
+    const results = await googleSearchProducts(query)
     return NextResponse.json(results)
   } catch (error) {
     console.error('[SEARCH API]', error)

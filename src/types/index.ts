@@ -1,4 +1,4 @@
-export type SourceType = 'AMAZON' | 'FLIPKART'
+export type SourceType = 'AMAZON' | 'FLIPKART' | 'WEB'
 export type MonitorSourceStatus = 'HEALTHY' | 'DEGRADED' | 'HEALING' | 'VERIFYING' | 'RECOVERED' | 'FAILED' | 'FAILED_PERMANENTLY'
 export type ValidationStatus = 'VERIFIED' | 'UNVERIFIED' | 'FAILED'
 
