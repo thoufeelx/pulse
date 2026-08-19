@@ -5,6 +5,7 @@ import { checkAndHealIfNeeded } from '@/lib/healing/engine'
 import { checkAndTriggerAlerts } from '@/lib/notifications/alerts'
 import { runScraper } from '@/lib/brightdata/client'
 import { scrapeProductDetails } from '@/lib/brightdata/details'
+import { searchOfferPrice } from '@/lib/brightdata/google-search'
 import type { MonitorRunResult } from '@/types'
 
 export async function runMonitorSource(monitorSourceId: string): Promise<MonitorRunResult> {
@@ -70,6 +71,18 @@ export async function runMonitorSource(monitorSourceId: string): Promise<Monitor
     const flattened = flattenOutput(rawData[0]) || rawData[0]
     const observation = adapter.normalizeObservation(flattened, monitorSource.source_type, targetUrl)
     const prevObs = await getPreviousObservation(monitorSourceId)
+
+    if ((monitorSource.source_type === 'AMAZON' || monitorSource.source_type === 'FLIPKART') && (!observation.price || observation.price <= 0)) {
+      console.log(`[PULSE] AI scraper returned no price, falling back to Google offers grid...`)
+      const domain = new URL(targetUrl).hostname.replace(/^(www\.|m\.)/, '')
+      const googlePrice = await searchOfferPrice(monitor.products.name, domain)
+      if (googlePrice > 0) {
+        observation.price = googlePrice
+        observation.currency = 'INR'
+        observation.rawData = { ...(observation.rawData || {}), google_fallback_price: googlePrice } as Record<string, unknown>
+        console.log(`[PULSE] Google fallback price: ${formatPrice(googlePrice, 'INR')}`)
+      }
+    }
 
     const validationResult = await validateAndNormalizeObservation(observation, {
       monitorId: monitor.id, monitorSourceId, productId: monitor.product_id, variantId: monitor.variant_id,

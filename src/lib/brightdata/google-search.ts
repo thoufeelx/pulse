@@ -159,3 +159,13 @@ export async function googleSearchProducts(query: string): Promise<GoogleProduct
   console.log(`[GOOGLE] Found ${offers.length} direct offers + ${carousel.length} shopping results`)
   return merged.slice(0, 12)
 }
+
+export async function searchOfferPrice(name: string, retailerDomain: string): Promise<number> {
+  const query = encodeURIComponent(`${name} ${retailerDomain}`)
+  const html = await scrapeHtml(`https://www.google.com/search?q=${query}&gl=in&hl=en`, '--country in')
+  const offers = parseOfferGrid(html)
+  const domainKey = retailerDomain.replace(/^(www\.|m\.)/, '').split('.')[0]
+  const best = offers.find(o => o.retailer.toLowerCase().includes(domainKey)) || offers[0]
+  console.log(`[GOOGLE] Offer price for "${name}": ${best ? '₹' + best.price : 'none'} (${best?.retailer || 'n/a'})`)
+  return best?.price || 0
+}
