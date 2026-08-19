@@ -11,7 +11,8 @@ import { PriceDisplay } from '@/components/pulse/price-display'
 import { PriceChart } from '@/components/pulse/price-chart'
 import { CalendarView } from '@/components/pulse/calendar-view'
 import { AlertForm } from '@/components/pulse/alert-form'
-import { Activity, ArrowLeft, RefreshCw, Loader2, ChevronDown, ChevronUp } from 'lucide-react'
+import Link from 'next/link'
+import { Activity, ArrowLeft, RefreshCw, Loader2, ChevronDown, ChevronUp, History } from 'lucide-react'
 import { cn, timeAgo } from '@/lib/utils'
 
 export default function MonitorDetailPage() {
@@ -81,6 +82,10 @@ export default function MonitorDetailPage() {
         <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <Button variant="ghost" size="sm" onClick={() => router.push('/')}><ArrowLeft className="w-4 h-4 mr-1" />Home</Button>
+            <Link href="/monitors" className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors">
+              <History className="w-4 h-4" />
+              <span>Monitors</span>
+            </Link>
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-pulse-600 flex items-center justify-center"><Activity className="w-4 h-4 text-white" /></div>
               <span className="text-lg font-semibold tracking-tight">PULSE</span>

@@ -2,13 +2,14 @@
 
 import { Suspense, useState, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Select } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { VariantSelector } from '@/components/pulse/variant-selector'
 import { SourceSelector } from '@/components/pulse/source-selector'
-import { Activity, ArrowLeft, ArrowRight, Loader2, Package, CheckCircle2 } from 'lucide-react'
+import { Activity, ArrowLeft, ArrowRight, Loader2, Package, CheckCircle2, History } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const COUNTRIES = [
@@ -92,6 +93,10 @@ function CreateForm() {
             <div className="w-8 h-8 rounded-lg bg-pulse-600 flex items-center justify-center"><Activity className="w-4 h-4 text-white" /></div>
             <span className="text-lg font-semibold tracking-tight">PULSE</span>
           </div>
+          <Link href="/monitors" className="ml-auto flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors">
+            <History className="w-4 h-4" />
+            <span>Monitors</span>
+          </Link>
         </div>
       </header>
 
