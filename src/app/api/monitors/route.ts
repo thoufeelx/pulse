@@ -18,8 +18,9 @@ export async function GET() {
 }
 
 const PREFERRED_COLLECTORS: Record<string, string> = {
-  AMAZON: 'c_msznsliq1gnf06yiml',
-  FLIPKART: 'c_msznyy6a18dmlnld4l',
+  AMAZON: 'c_mszqvwfu1i0r0893nw',
+  FLIPKART: 'c_mszqvy3l1vwg2oa9oz',
+  WEB: 'c_mszqs0mwrjzk6l99a',
 }
 
 async function getOrCreateSharedScraper(
