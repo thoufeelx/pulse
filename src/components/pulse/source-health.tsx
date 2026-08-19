@@ -37,12 +37,12 @@ const statusConfig: Record<string, { icon: React.ReactNode; label: string; badge
     badgeVariant: 'warning',
   },
   HEALING: {
-    icon: <Loader2 className="w-4 h-4 text-blue-500 animate-spin" />,
+    icon: <Loader2 className="w-4 h-4 text-violet-400 animate-spin" />,
     label: 'Healing...',
     badgeVariant: 'info',
   },
   VERIFYING: {
-    icon: <Shield className="w-4 h-4 text-blue-500 animate-pulse" />,
+    icon: <Shield className="w-4 h-4 text-violet-400 animate-pulse" />,
     label: 'Verifying...',
     badgeVariant: 'info',
   },
@@ -57,7 +57,7 @@ const statusConfig: Record<string, { icon: React.ReactNode; label: string; badge
     badgeVariant: 'error',
   },
   FAILED_PERMANENTLY: {
-    icon: <XCircle className="w-4 h-4 text-red-700" />,
+    icon: <XCircle className="w-4 h-4 text-red-400" />,
     label: 'Permanently Failed',
     badgeVariant: 'error',
   },
@@ -81,13 +81,13 @@ export function SourceHealth({
   return (
     <div className={cn(
       'rounded-lg border p-4 transition-all duration-200',
-      status === 'HEALTHY' && 'border-emerald-200 bg-emerald-50/50',
-      status === 'DEGRADED' && 'border-amber-200 bg-amber-50/50',
-      status === 'HEALING' && 'border-blue-200 bg-blue-50/50',
-      status === 'VERIFYING' && 'border-blue-200 bg-blue-50/50',
-      status === 'RECOVERED' && 'border-emerald-200 bg-emerald-50/50',
-      status === 'FAILED' && 'border-red-200 bg-red-50/50',
-      status === 'FAILED_PERMANENTLY' && 'border-red-200 bg-red-50/50',
+      status === 'HEALTHY' && 'border-emerald-500/25 bg-emerald-500/5',
+      status === 'DEGRADED' && 'border-amber-500/25 bg-amber-500/5',
+      status === 'HEALING' && 'border-violet-500/25 bg-violet-500/5',
+      status === 'VERIFYING' && 'border-violet-500/25 bg-violet-500/5',
+      status === 'RECOVERED' && 'border-emerald-500/25 bg-emerald-500/5',
+      status === 'FAILED' && 'border-red-500/25 bg-red-500/5',
+      status === 'FAILED_PERMANENTLY' && 'border-red-500/25 bg-red-500/5',
       className
     )}>
       <div className="flex items-start justify-between mb-3">
@@ -107,7 +107,7 @@ export function SourceHealth({
         <div>
           <span className="text-muted-foreground text-xs">Health Score</span>
           <div className="flex items-center gap-2 mt-1">
-            <div className="flex-1 h-1.5 bg-gray-200 rounded-full overflow-hidden">
+            <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
               <div
                 className={cn(
                   'h-full rounded-full transition-all duration-500',
@@ -150,7 +150,7 @@ export function SourceHealth({
       </div>
 
       {lastObservation && (
-        <div className="mt-3 pt-3 border-t border-gray-200">
+        <div className="mt-3 pt-3 border-t border-border">
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">Latest Observation</span>
             <div className="flex items-center gap-3">

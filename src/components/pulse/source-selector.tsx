@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -28,17 +28,17 @@ const sourceIcons: Record<string, React.ReactNode> = {
 }
 
 const sourceColors: Record<string, string> = {
-  AMAZON: 'text-orange-600 bg-orange-50 border-orange-200',
-  FLIPKART: 'text-blue-600 bg-blue-50 border-blue-200',
-  DEMO_STORE: 'text-pulse-600 bg-pulse-50 border-pulse-200',
-  CUSTOM: 'text-gray-600 bg-gray-50 border-gray-200',
+  AMAZON: 'text-orange-400 bg-orange-500/10 border-orange-500/25',
+  FLIPKART: 'text-blue-400 bg-blue-500/10 border-blue-500/25',
+  DEMO_STORE: 'text-pulse-300 bg-pulse-500/10 border-pulse-500/25',
+  CUSTOM: 'text-slate-400 bg-muted border-border',
 }
 
 const sourceSelectedColors: Record<string, string> = {
-  AMAZON: 'border-orange-500 bg-orange-50 ring-2 ring-orange-200',
-  FLIPKART: 'border-blue-500 bg-blue-50 ring-2 ring-blue-200',
-  DEMO_STORE: 'border-pulse-500 bg-pulse-50 ring-2 ring-pulse-200',
-  CUSTOM: 'border-gray-500 bg-gray-50 ring-2 ring-gray-200',
+  AMAZON: 'border-orange-500 bg-orange-500/15 ring-2 ring-orange-500/30',
+  FLIPKART: 'border-blue-500 bg-blue-500/15 ring-2 ring-blue-500/30',
+  DEMO_STORE: 'border-pulse-500 bg-pulse-500/15 ring-2 ring-pulse-500/30',
+  CUSTOM: 'border-slate-400 bg-muted ring-2 ring-slate-500/30',
 }
 
 export function SourceSelector({

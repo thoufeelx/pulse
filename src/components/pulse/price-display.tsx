@@ -60,7 +60,7 @@ export function PriceDisplay({
           <span
             className={cn(
               'text-sm font-medium',
-              change > 0 ? 'text-red-600' : 'text-emerald-600'
+              change > 0 ? 'text-red-400' : 'text-emerald-400'
             )}
           >
             {change > 0 ? '+' : ''}{new Intl.NumberFormat('en-IN', {

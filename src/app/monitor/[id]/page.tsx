@@ -63,7 +63,7 @@ export default function MonitorDetailPage() {
     finally { setRunning(null) }
   }
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-pulse-600" /></div>
+  if (loading) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-pulse-400" /></div>
 
   if (!monitor) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4">
@@ -81,8 +81,8 @@ export default function MonitorDetailPage() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
+      <header className="border-b border-border/60 bg-background/70 backdrop-blur-md sticky top-0 z-50">
+        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <Button variant="ghost" size="sm" onClick={() => router.push('/')}><ArrowLeft className="w-4 h-4 mr-1" />Dashboard</Button>
             <Link href="/monitors" className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors">
@@ -90,8 +90,10 @@ export default function MonitorDetailPage() {
               <span>Monitors</span>
             </Link>
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-pulse-600 flex items-center justify-center"><Activity className="w-4 h-4 text-white" /></div>
-              <span className="text-lg font-semibold tracking-tight">PULSE</span>
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-pulse-500 to-violet-600 flex items-center justify-center shadow-lg shadow-pulse-500/20">
+                <Activity className="w-4 h-4 text-slate-950" />
+              </div>
+              <span className="text-lg font-bold tracking-tight">PULSE</span>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -107,7 +109,7 @@ export default function MonitorDetailPage() {
       </header>
 
       <main className="flex-1 px-6 py-8">
-        <div className="max-w-5xl mx-auto">
+        <div className="max-w-6xl mx-auto">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-6">
               <Card className="overflow-hidden">
@@ -141,7 +143,7 @@ export default function MonitorDetailPage() {
 
                   {latestObs?.product_url && (
                     <a href={latestObs.product_url} target="_blank" rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-pulse-600 hover:bg-pulse-700 text-white text-sm font-medium transition-colors">
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-pulse-500 hover:bg-pulse-400 text-slate-950 text-sm font-medium transition-colors shadow-lg shadow-pulse-500/20">
                       <ExternalLink className="w-4 h-4" />Buy on {latestObs.source || sources[0]?.source_name || 'store'}
                     </a>
                   )}
@@ -208,7 +210,7 @@ export default function MonitorDetailPage() {
                         <CardTitle className="text-base">Price Overview</CardTitle>
                         <div className="flex gap-1">
                           {['7d', '30d', '90d', 'all'].map(range => (
-                            <button key={range} onClick={() => setHistoryRange(range)} className={cn('px-2 py-1 rounded text-xs font-medium transition-colors', historyRange === range ? 'bg-pulse-100 text-pulse-700' : 'text-muted-foreground hover:bg-muted')}>
+                            <button key={range} onClick={() => setHistoryRange(range)} className={cn('px-2 py-1 rounded text-xs font-medium transition-colors', historyRange === range ? 'bg-pulse-500/15 text-pulse-300' : 'text-muted-foreground hover:bg-muted')}>
                               {range === 'all' ? 'All' : range}
                             </button>
                           ))}
@@ -237,8 +239,8 @@ export default function MonitorDetailPage() {
                     </CardHeader>
                     <CardContent className="space-y-4">
                       {runError && (
-                        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700 flex items-center gap-2">
-                          <Activity className="w-4 h-4 text-red-500" />
+                        <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-300 flex items-center gap-2">
+                          <Activity className="w-4 h-4 text-red-400" />
                           {runError}
                         </div>
                       )}

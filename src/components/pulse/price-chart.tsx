@@ -82,8 +82,8 @@ export function PriceChart({ data, currency = 'INR', className }: PriceChartProp
           >
             <defs>
               <linearGradient id="chartGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="rgb(14, 165, 233)" stopOpacity="0.3" />
-                <stop offset="100%" stopColor="rgb(14, 165, 233)" stopOpacity="0.05" />
+                <stop offset="0%" stopColor="rgb(245, 158, 11)" stopOpacity="0.35" />
+                <stop offset="100%" stopColor="rgb(139, 92, 246)" stopOpacity="0.05" />
               </linearGradient>
             </defs>
             
@@ -96,7 +96,7 @@ export function PriceChart({ data, currency = 'INR', className }: PriceChartProp
             <polyline
               points={points}
               fill="none"
-              stroke="rgb(14, 165, 233)"
+              stroke="rgb(245, 158, 11)"
               strokeWidth="0.5"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -112,7 +112,7 @@ export function PriceChart({ data, currency = 'INR', className }: PriceChartProp
                   cx={x}
                   cy={y}
                   r="1"
-                  fill="rgb(14, 165, 233)"
+                  fill="rgb(245, 158, 11)"
                   className="opacity-0 hover:opacity-100 transition-opacity"
                 >
                   <title>{formatPrice(d.price, d.currency)} - {d.date}</title>

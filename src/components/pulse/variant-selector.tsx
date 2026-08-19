@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -79,8 +79,8 @@ export function VariantSelector({
                   className={cn(
                     'px-4 py-2 rounded-lg border-2 text-sm font-medium transition-all duration-200',
                     isSelected
-                      ? 'border-pulse-500 bg-pulse-50 text-pulse-700'
-                      : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                      ? 'border-pulse-500 bg-pulse-500/10 text-pulse-300'
+                      : 'border-border hover:border-pulse-500/40 hover:bg-muted'
                   )}
                 >
                   <span className="flex items-center gap-2">
@@ -109,8 +109,8 @@ export function VariantSelector({
                   className={cn(
                     'px-4 py-2 rounded-lg border-2 text-sm font-medium transition-all duration-200',
                     isSelected
-                      ? 'border-pulse-500 bg-pulse-50 text-pulse-700'
-                      : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                      ? 'border-pulse-500 bg-pulse-500/10 text-pulse-300'
+                      : 'border-border hover:border-pulse-500/40 hover:bg-muted'
                   )}
                 >
                   <span className="flex items-center gap-2">
@@ -139,8 +139,8 @@ export function VariantSelector({
                   className={cn(
                     'px-4 py-2 rounded-lg border-2 text-sm font-medium transition-all duration-200',
                     isSelected
-                      ? 'border-pulse-500 bg-pulse-50 text-pulse-700'
-                      : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                      ? 'border-pulse-500 bg-pulse-500/10 text-pulse-300'
+                      : 'border-border hover:border-pulse-500/40 hover:bg-muted'
                   )}
                 >
                   <span className="flex items-center gap-2">
@@ -155,8 +155,8 @@ export function VariantSelector({
       )}
 
       {selectedVariant && (
-        <div className="p-4 rounded-lg bg-pulse-50 border border-pulse-200">
-          <div className="text-sm text-pulse-600 font-medium">Selected Variant</div>
+        <div className="p-4 rounded-lg bg-pulse-500/10 border border-pulse-500/25">
+          <div className="text-sm text-pulse-300 font-medium">Selected Variant</div>
           <div className="mt-1 font-semibold">
             {[selectedVariant.storage, selectedVariant.color, selectedVariant.ram]
               .filter(Boolean)

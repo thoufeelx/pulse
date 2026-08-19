@@ -52,11 +52,11 @@ export function CalendarView({ data, currency = 'INR', className }: CalendarView
   }, [data])
 
   const getPriceColor = (price: number) => {
-    if (minPrice === maxPrice) return 'bg-pulse-100 text-pulse-700'
+    if (minPrice === maxPrice) return 'bg-pulse-500/20 text-pulse-300'
     const ratio = (price - minPrice) / (maxPrice - minPrice)
-    if (ratio <= 0.33) return 'bg-emerald-100 text-emerald-700'
-    if (ratio <= 0.66) return 'bg-amber-100 text-amber-700'
-    return 'bg-red-100 text-red-700'
+    if (ratio <= 0.33) return 'bg-emerald-500/20 text-emerald-300'
+    if (ratio <= 0.66) return 'bg-amber-500/20 text-amber-300'
+    return 'bg-red-500/20 text-red-300'
   }
 
   const monthName = currentMonth.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
@@ -125,15 +125,15 @@ export function CalendarView({ data, currency = 'INR', className }: CalendarView
                   </span>
                 )}
 
-                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-gray-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-10 shadow-lg">
+                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-slate-800 border border-border text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-10 shadow-xl">
                   <div className="font-medium">{formatDate(dateStr)}</div>
                   {entry ? (
                     <>
                       <div className="font-bold">{formatPrice(entry.price, entry.currency)}</div>
-                      <div className="text-gray-300">{entry.count} observation{entry.count > 1 ? 's' : ''}</div>
+                      <div className="text-slate-400">{entry.count} observation{entry.count > 1 ? 's' : ''}</div>
                     </>
                   ) : (
-                    <div className="text-gray-300">No verified data</div>
+                    <div className="text-slate-400">No verified data</div>
                   )}
                 </div>
               </div>

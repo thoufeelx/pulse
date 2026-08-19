@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { Suspense, useState, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -105,7 +105,7 @@ function CreateForm() {
           <div className="flex items-center gap-3 mb-8">
             {steps.map((s, i) => (
               <div key={s} className="flex items-center gap-2">
-                <div className={cn('w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium', step === s ? 'bg-pulse-600 text-white' : i < stepIndex ? 'bg-pulse-100 text-pulse-700' : 'bg-muted text-muted-foreground')}>
+                <div className={cn('w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium', step === s ? 'bg-pulse-500 text-slate-950' : i < stepIndex ? 'bg-pulse-500/15 text-pulse-300' : 'bg-muted text-muted-foreground')}>
                   {i < stepIndex ? <CheckCircle2 className="w-4 h-4" /> : i + 1}
                 </div>
                 {i < 3 && <div className="w-12 h-px bg-border" />}
@@ -118,17 +118,17 @@ function CreateForm() {
               <h2 className="text-2xl font-bold mb-2">Select a product</h2>
               <p className="text-muted-foreground mb-6">Choose the product you want to monitor.</p>
               <div className="relative mb-6">
-                <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search products..." className="w-full h-14 px-4 text-lg rounded-xl border-2 focus:border-pulse-500 outline-none" />
+                <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search products..." className="w-full h-14 px-4 text-lg rounded-xl border-2 focus:border-pulse-500 bg-card/70 outline-none" />
               </div>
               {searchResults.length > 0 && (
                 <div className="space-y-2">
                   {searchResults.map((p: any) => (
                     <button key={p.id} onClick={() => { setProduct(p); setStep('variant'); setSearchResults([]); setSearchQuery('') }}
-                      className="w-full flex items-center gap-4 p-4 rounded-xl border-2 text-left hover:border-pulse-300 hover:bg-pulse-50/50 transition-all">
+                      className="w-full flex items-center gap-4 p-4 rounded-xl border-2 text-left hover:border-pulse-500/40 hover:bg-pulse-500/5 transition-all">
                       <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0"><Package className="w-5 h-5 text-muted-foreground" /></div>
                       <div className="flex-1 min-w-0">
                         <div className="font-medium truncate">{p.name}</div>
-                        <div className="text-sm text-muted-foreground">{p.brand} {p.model && `· ${p.model}`} · {p.variantCount} variants</div>
+                        <div className="text-sm text-muted-foreground">{p.brand} {p.model && `Â· ${p.model}`} Â· {p.variantCount} variants</div>
                       </div>
                       <ArrowRight className="w-4 h-4 text-muted-foreground" />
                     </button>
@@ -137,7 +137,7 @@ function CreateForm() {
               )}
               {!searchQuery && searchResults.length === 0 && (
                 <div className="text-center py-12">
-                  <div className="w-16 h-16 rounded-2xl bg-pulse-100 flex items-center justify-center mx-auto mb-4"><Activity className="w-8 h-8 text-pulse-600" /></div>
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-pulse-500/20 to-violet-500/20 border border-pulse-500/25 flex items-center justify-center mx-auto mb-4"><Activity className="w-8 h-8 text-pulse-400" /></div>
                   <h3 className="text-lg font-medium mb-2">What do you want to monitor?</h3>
                   <p className="text-muted-foreground text-sm mb-6">Search for a product to start tracking its price.</p>
                 </div>
@@ -151,7 +151,7 @@ function CreateForm() {
               <p className="text-muted-foreground mb-6">Choose the specific variant of {product.name}.</p>
               <Card className="mb-6"><CardContent className="p-6"><div className="flex items-center gap-4">
                 <div className="w-16 h-16 rounded-xl bg-muted flex items-center justify-center overflow-hidden">{product.image_url ? <img src={product.image_url} alt="" className="w-full h-full object-cover" /> : <Package className="w-8 h-8 text-muted-foreground" />}</div>
-                <div><div className="font-semibold text-lg">{product.name}</div><div className="text-sm text-muted-foreground">{product.brand} {product.model && `· ${product.model}`}</div></div>
+                <div><div className="font-semibold text-lg">{product.name}</div><div className="text-sm text-muted-foreground">{product.brand} {product.model && `Â· ${product.model}`}</div></div>
               </div></CardContent></Card>
               <VariantSelector variants={product.variants || []} selectedVariantId={selectedVariantId} onSelect={setSelectedVariantId} />
               <div className="mt-6 flex justify-between">
@@ -189,7 +189,7 @@ function CreateForm() {
                 <Separator />
                 <div><span className="text-sm text-muted-foreground">Sources</span><div className="mt-2 space-y-2">{selectedSources.map(s => (<div key={s.sourceType} className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /><span className="font-medium">{s.sourceName}</span></div>))}</div></div>
               </CardContent></Card>
-              {error && <div className="mb-6 p-4 rounded-lg bg-red-50 text-red-700 text-sm">{error}</div>}
+              {error && <div className="mb-6 p-4 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-sm">{error}</div>}
               <div className="flex justify-between">
                 <Button variant="outline" onClick={() => setStep('source')}><ArrowLeft className="w-4 h-4 mr-1" />Back</Button>
                 <Button onClick={handleCreate} disabled={creating} size="lg" className="bg-pulse-600 hover:bg-pulse-700">
@@ -206,7 +206,7 @@ function CreateForm() {
 
 export default function CreateMonitorPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-pulse-600" /></div>}>
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-pulse-400" /></div>}>
       <CreateForm />
     </Suspense>
   )

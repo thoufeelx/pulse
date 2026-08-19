@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { MonitorCard, MonitorCardSkeleton } from '@/components/pulse/monitor-card'
-import { Activity, Plus, Loader2, LayoutDashboard } from 'lucide-react'
+import { SiteHeader } from '@/components/pulse/site-header'
+import { Activity, Plus } from 'lucide-react'
 
 export default function MonitorsHistoryPage() {
   const router = useRouter()
@@ -35,26 +36,9 @@ export default function MonitorsHistoryPage() {
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col">
-        <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-          <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <Button variant="ghost" size="sm" onClick={() => router.push('/')}>
-                <LayoutDashboard className="w-4 h-4 mr-1" />Dashboard
-              </Button>
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-pulse-600 flex items-center justify-center">
-                  <Activity className="w-4 h-4 text-white" />
-                </div>
-                <span className="text-lg font-semibold tracking-tight">PULSE</span>
-              </div>
-            </div>
-            <Button onClick={() => router.push('/create')} size="sm" className="bg-pulse-600 hover:bg-pulse-700">
-              <Plus className="w-4 h-4 mr-2" />New Monitor
-            </Button>
-          </div>
-        </header>
+        <SiteHeader backHref="/" />
         <main className="flex-1 px-6 py-8">
-          <div className="max-w-5xl mx-auto">
+          <div className="max-w-6xl mx-auto">
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {[...Array(6)].map((_, i) => <MonitorCardSkeleton key={i} />)}
             </div>
@@ -66,40 +50,28 @@ export default function MonitorsHistoryPage() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" size="sm" onClick={() => router.push('/')}>
-              <LayoutDashboard className="w-4 h-4 mr-1" />Dashboard
-            </Button>
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-pulse-600 flex items-center justify-center">
-                <Activity className="w-4 h-4 text-white" />
-              </div>
-              <span className="text-lg font-semibold tracking-tight">PULSE</span>
-            </div>
-          </div>
-          <Button onClick={() => router.push('/create')} size="sm" className="bg-pulse-600 hover:bg-pulse-700">
-            <Plus className="w-4 h-4 mr-2" />New Monitor
-          </Button>
-        </div>
-      </header>
+      <SiteHeader backHref="/" />
 
       <main className="flex-1 px-6 py-8">
-        <div className="max-w-5xl mx-auto">
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold tracking-tight">Your Monitors</h1>
-            <p className="text-muted-foreground mt-1">Track and manage all your product price monitors</p>
+        <div className="max-w-6xl mx-auto">
+          <div className="mb-8 flex items-end justify-between flex-wrap gap-4">
+            <div>
+              <h1 className="text-3xl font-bold tracking-tight">Your Monitors</h1>
+              <p className="text-muted-foreground mt-1">Track and manage all your product price monitors</p>
+            </div>
+            <Button onClick={() => router.push('/')} size="sm" className="bg-pulse-500 hover:bg-pulse-400 text-slate-950 shadow-lg shadow-pulse-500/20">
+              <Plus className="w-4 h-4 mr-2" />New Monitor
+            </Button>
           </div>
 
           {monitors.length === 0 && (
             <div className="text-center py-16">
-              <div className="w-20 h-20 rounded-2xl bg-pulse-100 flex items-center justify-center mx-auto mb-4">
-                <Activity className="w-10 h-10 text-pulse-600" />
+              <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-pulse-500/20 to-violet-500/20 border border-pulse-500/25 flex items-center justify-center mx-auto mb-4">
+                <Activity className="w-10 h-10 text-pulse-400" />
               </div>
               <h2 className="text-xl font-semibold mb-2">No monitors yet</h2>
               <p className="text-muted-foreground mb-6">Create your first monitor to start tracking prices</p>
-              <Button onClick={() => router.push('/create')} className="bg-pulse-600 hover:bg-pulse-700">
+              <Button onClick={() => router.push('/')} className="bg-pulse-500 hover:bg-pulse-400 text-slate-950 shadow-lg shadow-pulse-500/20">
                 <Plus className="w-4 h-4 mr-2" />Create Monitor
               </Button>
             </div>

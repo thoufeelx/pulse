@@ -130,7 +130,7 @@ export function AlertForm({
           </div>
 
           {error && (
-            <div className="text-sm text-red-600 bg-red-50 p-3 rounded-lg">
+            <div className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 p-3 rounded-lg">
               {error}
             </div>
           )}

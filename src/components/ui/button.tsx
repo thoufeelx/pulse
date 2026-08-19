@@ -14,7 +14,7 @@ const buttonVariants = cva(
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
-        pulse: 'bg-pulse-600 text-white hover:bg-pulse-700 shadow-sm',
+        pulse: 'bg-pulse-500 text-slate-950 hover:bg-pulse-400 shadow-lg shadow-pulse-500/20',
         success: 'bg-emerald-600 text-white hover:bg-emerald-700',
         warning: 'bg-amber-500 text-white hover:bg-amber-600',
       },
