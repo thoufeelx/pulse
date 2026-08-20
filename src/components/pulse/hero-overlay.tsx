@@ -43,13 +43,13 @@ const WALL_IMAGES = [
   '/wall/tile-01.webp',
   '/wall/tile-02.webp',
   '/wall/tile-03.png',
-  '/wall/tile-04.jfif',
-  '/wall/tile-05.jfif',
-  '/wall/tile-06.jfif',
-  '/wall/tile-07.jfif',
-  '/wall/tile-08.jfif',
-  '/wall/tile-09.jfif',
-  '/wall/tile-10.jfif',
+  '/wall/tile-04.jpg',
+  '/wall/tile-05.jpg',
+  '/wall/tile-06.jpg',
+  '/wall/tile-07.jpg',
+  '/wall/tile-08.jpg',
+  '/wall/tile-09.jpg',
+  '/wall/tile-10.jpg',
   '/wall/tile-11.jpg',
   '/wall/tile-12.webp',
   '/wall/tile-13.webp',
@@ -168,8 +168,8 @@ const CSS = `
   overflow:hidden;
 }
 .ph-how.show,.ph-how.exit,.ph-how.next{transform:translateY(0);}
-.ph-how.next,.ph-how.dismiss{transition-duration:.45s;}
-.ph-how.dismiss{transform:translateY(-115%);}
+.ph-how.next{transition-duration:.45s;}
+.ph-how.dismiss{transform:translateY(-115%); transition-duration:1.2s; transition-timing-function:cubic-bezier(.22,1,.36,1);}
 .ph-how-inner{
   width:100%;
   padding:clamp(32px,4vw,72px);
