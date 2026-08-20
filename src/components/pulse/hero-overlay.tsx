@@ -6,15 +6,15 @@ import DriftWall from '@/components/pulse/drift-wall'
 const REVEAL_AT = 0.42
 const HIDE_AT = 0.54
 const SECOND_REVEAL_AT = 0.60
-const SECOND_HIDE_AT = 0.88
+const SECOND_HIDE_AT = 0.82
 const TITLE_FADE_IN_START = 0.02
 const TITLE_FADE_IN_END = 0.32
 const TITLE_FADE_OUT_START = 0.36
 const TITLE_FADE_OUT_END = 0.42
-const BOX_REVEAL_AT = 0.88
-const BOX_EXIT_AT = 0.94
-const BOX_NEXT_AT = 0.965
-const BOX_DISMISS_AT = 0.995
+const BOX_REVEAL_AT = 0.82
+const BOX_EXIT_AT = 0.87
+const BOX_NEXT_AT = 0.92
+const BOX_DISMISS_AT = 0.97
 
 const HOW_STEPS = [
   {
@@ -192,13 +192,19 @@ const CSS = `
   opacity:0;
   transition:transform .6s cubic-bezier(.22,1,.36,1), opacity .5s ease;
 }
-.ph-how.show .ph-how-word{transform:translateX(0); opacity:1;}
+.ph-how.show .ph-how-word{transform:translateX(0); opacity:1; transition-delay:.05s;}
 .ph-how.exit .ph-how-word,.ph-how.next .ph-how-word{transform:translateX(-130%); opacity:0;}
 .ph-how-word .red{color:#ff1a1a;}
 .ph-how-right{flex:0 0 auto; width:clamp(340px,40vw,540px); display:flex; flex-direction:column; gap:clamp(12px,1.2vw,16px); padding:clamp(28px,4vw,64px) 0; transform:translateX(130%); opacity:0; transition:transform .6s cubic-bezier(.22,1,.36,1), opacity .5s ease;}
-.ph-how.show .ph-how-right{transform:translateX(0); opacity:1;}
+.ph-how.show .ph-how-right{transform:translateX(0); opacity:1; transition-delay:.12s;}
 .ph-how.exit .ph-how-right,.ph-how.next .ph-how-right{transform:translateX(130%); opacity:0; visibility:hidden;}
-.ph-how-step{display:flex; gap:clamp(10px,1vw,16px);}
+.ph-how-step{display:flex; gap:clamp(10px,1vw,16px); opacity:0; transform:translateY(14px); transition:opacity .55s cubic-bezier(.22,1,.36,1), transform .55s cubic-bezier(.22,1,.36,1);}
+.ph-how.show .ph-how-step{opacity:1; transform:translateY(0);}
+.ph-how.show .ph-how-step:nth-child(1){transition-delay:.18s}
+.ph-how.show .ph-how-step:nth-child(2){transition-delay:.26s}
+.ph-how.show .ph-how-step:nth-child(3){transition-delay:.34s}
+.ph-how.show .ph-how-step:nth-child(4){transition-delay:.42s}
+.ph-how.show .ph-how-step:nth-child(5){transition-delay:.50s}
 .ph-how-step .num{
   flex:none;
   font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
@@ -230,7 +236,7 @@ const CSS = `
   justify-content:center;
   opacity:0;
   pointer-events:none;
-  transition:opacity .7s ease;
+  transition:opacity .8s ease .1s;
 }
 .ph-how.next .ph-how-next{opacity:1;}
 .ph-how-next-wall{position:absolute; inset:0;}
@@ -243,7 +249,11 @@ const CSS = `
   text-transform:uppercase;
   color:#fff;
   text-shadow:0 0 40px rgba(0,0,0,0.9);
+  opacity:0;
+  transform:translateY(18px);
+  transition:opacity .7s ease .25s, transform .7s cubic-bezier(.22,1,.36,1) .25s;
 }
+.ph-how.next .ph-how-next-text{opacity:1; transform:translateY(0);}
 @media (max-width:720px){
   .ph-how-inner{flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:32px; overflow-y:auto;}
   .ph-how-word{font-size:clamp(48px,13vw,72px);}
@@ -251,9 +261,8 @@ const CSS = `
 @media (prefers-reduced-motion: reduce){
   .ph-how{transition:none; transform:none;}
   .ph-how.dismiss{transform:translateY(-115%);}
-  .ph-how-word,.ph-how-right{transition:none; transform:none; opacity:1;}
+  .ph-how-word,.ph-how-right,.ph-how-step,.ph-how-next,.ph-how-next-text{transition:none; transform:none; opacity:1;}
   .ph-how.exit .ph-how-word,.ph-how.next .ph-how-word,.ph-how.exit .ph-how-right,.ph-how.next .ph-how-right{opacity:0; visibility:hidden;}
-  .ph-how-next{transition:none;}
 }
 
 /* Portrait lock overlay */
