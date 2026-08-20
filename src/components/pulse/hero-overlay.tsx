@@ -558,7 +558,7 @@ export default function HeroOverlay() {
     } else if (label === 'About us') {
       scrollToAbout()
     } else if (label === 'History') {
-      window.location.href = '/monitor'
+      window.location.href = '/monitors'
     } else if (label === 'Start Monitoring') {
       const max = document.documentElement.scrollHeight - window.innerHeight
       window.scrollTo({ top: max, behavior: 'smooth' })

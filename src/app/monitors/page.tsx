@@ -177,10 +177,14 @@ function MonitorsHistory() {
                 >
                   <div className="ms-card-top">
                     <div className="ms-card-img">
-                      {monitor.products?.image_url ? (
-                        <img src={monitor.products.image_url} alt={monitor.products.name} loading="lazy" />
-                      ) : (
-                        <Activity className="ms-icon-lg" />
+                      <Activity className="ms-icon-lg" />
+                      {monitor.products?.image_url && (
+                        <img
+                          src={monitor.products.image_url.replace(/\\$/, '')}
+                          alt={monitor.products.name}
+                          loading="lazy"
+                          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+                        />
                       )}
                     </div>
                     <span className={cn('ms-status', monitor.is_active ? 'ms-status-on' : 'ms-status-off')}>
@@ -446,6 +450,7 @@ const CSS = `
   background:#0a0a0c;
 }
 .ms-card-img{
+  position:relative;
   width:100%;
   height:100%;
   display:flex;
@@ -453,8 +458,8 @@ const CSS = `
   justify-content:center;
   overflow:hidden;
 }
-.ms-card-img img{width:100%;height:100%;object-fit:contain;padding:16px;}
-.ms-icon-lg{width:44px;height:44px;color:rgba(255,255,255,0.3);}
+.ms-card-img img{width:100%;height:100%;object-fit:contain;padding:16px;position:relative;z-index:1;}
+.ms-icon-lg{width:44px;height:44px;color:rgba(255,255,255,0.3);position:absolute;}
 .ms-status{
   position:absolute;
   top:12px;

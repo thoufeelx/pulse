@@ -1,6 +1,3 @@
-import { cn } from '@/lib/utils'
-import { Loader2 } from 'lucide-react'
-
 interface PriceDisplayProps {
   price: number | null
   currency?: string
@@ -11,6 +8,14 @@ interface PriceDisplayProps {
   className?: string
 }
 
+const fmt = (price: number, currency: string) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(price)
+
 export function PriceDisplay({
   price,
   currency = 'INR',
@@ -20,55 +25,39 @@ export function PriceDisplay({
   showChange = true,
   className,
 }: PriceDisplayProps) {
+  const sizeCls = size === 'lg' ? '22px' : size === 'sm' ? '15px' : '19px'
+
   if (price === null) {
     return (
-      <div className={cn('text-muted-foreground', className)}>
-        <span className="text-sm">No data</span>
+      <div className={className}>
+        {label && (
+          <div style={{ fontSize: '11px', letterSpacing: '.05em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: 5 }}>
+            {label}
+          </div>
+        )}
+        <div style={{ fontSize: '13px', color: 'rgba(255,255,255,0.4)' }}>No data</div>
       </div>
     )
   }
-
-  const formatted = new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(price)
 
   const change = previousPrice !== null && previousPrice !== undefined
     ? price - previousPrice
     : null
 
-  const sizeClasses = {
-    sm: 'text-lg',
-    md: 'text-2xl',
-    lg: 'text-4xl',
-  }
-
   return (
-    <div className={cn('', className)}>
+    <div className={className}>
       {label && (
-        <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
+        <div style={{ fontSize: '11px', letterSpacing: '.05em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: 5 }}>
           {label}
         </div>
       )}
-      <div className="flex items-baseline gap-2">
-        <span className={cn('font-semibold tracking-tight', sizeClasses[size])}>
-          {formatted}
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+        <span style={{ fontFamily: 'var(--font-poppins), Poppins, sans-serif', fontWeight: 600, fontSize: sizeCls, letterSpacing: '-0.5px', color: '#fff' }}>
+          {fmt(price, currency)}
         </span>
         {showChange && change !== null && change !== 0 && (
-          <span
-            className={cn(
-              'text-sm font-medium',
-              change > 0 ? 'text-red-400' : 'text-emerald-400'
-            )}
-          >
-            {change > 0 ? '+' : ''}{new Intl.NumberFormat('en-IN', {
-              style: 'currency',
-              currency,
-              minimumFractionDigits: 0,
-              maximumFractionDigits: 0,
-            }).format(change)}
+          <span style={{ fontSize: '13px', fontWeight: 500, color: change > 0 ? '#ff5a5a' : '#4ade80' }}>
+            {change > 0 ? '+' : ''}{fmt(change, currency)}
           </span>
         )}
       </div>

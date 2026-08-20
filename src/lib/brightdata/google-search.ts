@@ -112,7 +112,7 @@ function parseCarousel(html: string): GoogleProductResult[] {
   const cards = html.split(/<product-viewer-entrypoint/).slice(1)
 
 const imageByAlt = new Map<string, string>()
-    const imgRe = /alt=\\*?["']([^"']*?)\\*?["'][^>]*?data-src=\\*?["'](https:\/\/encrypted-tbn\d?\.gstatic\.com\/(?:shopping|images)\?q(?:\\u003d|=)tbn[^"']+)\\*?["']/g
+    const imgRe = /alt=\\*?["']([^"']*?)\\*?["'][^>]*?data-src=\\*?["'](https:\/\/encrypted-tbn\d?\.gstatic\.com\/(?:shopping|images)\?q(?:\\u003d|=)tbn[^"'\\]+)\\*?["']/g
     let imgM: RegExpExecArray | null
     while ((imgM = imgRe.exec(html))) {
       const alt = imgM[1].trim().replace(/\.$/, '').replace(/&amp;/g, '&')
@@ -149,7 +149,7 @@ const imageByAlt = new Map<string, string>()
 
     let imageUrl = matchImageByAlt(name, imageByAlt)
     if (!imageUrl) {
-      const inlineImg = card.match(/\\x3cimg[^>]*?data-src=\\*?["'](https:\/\/encrypted-tbn\d?\.gstatic\.com\/shopping\?q(?:\\u003d|=)tbn[^"']+)\\*?["']/)
+      const inlineImg = card.match(/\\x3cimg[^>]*?data-src=\\*?["'](https:\/\/encrypted-tbn\d?\.gstatic\.com\/shopping\?q(?:\\u003d|=)tbn[^"'\\]+)\\*?["']/)
       if (inlineImg) imageUrl = inlineImg[1].replace(/\\u003d/g, '=')
     }
 

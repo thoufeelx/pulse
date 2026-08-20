@@ -154,9 +154,14 @@ export default function MonitorDetailPage() {
 
               <div className="md-summary-body">
                 <div className="md-product-img">
-                  {monitor.products?.image_url ? (
-                    <img src={monitor.products.image_url} alt={monitor.products.name} />
-                  ) : <Activity className="md-icon-lg" />}
+                  <Activity className="md-icon-lg md-img-fallback" />
+                  {monitor.products?.image_url && (
+                    <img
+                      src={monitor.products.image_url.replace(/\\$/, '')}
+                      alt={monitor.products.name}
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+                    />
+                  )}
                 </div>
                 <div className="md-product-info">
                   {monitor.products?.description && <p className="md-desc">{monitor.products.description}</p>}
@@ -488,7 +493,9 @@ const CSS = `
   justify-content:center;
   overflow:hidden;
 }
-.md-product-img img{width:100%;height:100%;object-fit:cover;}
+.md-product-img img{width:100%;height:100%;object-fit:cover;position:relative;z-index:1;}
+.md-img-fallback{position:absolute;}
+.md-product-img{position:relative;}
 .md-icon-lg{width:44px;height:44px;color:rgba(255,255,255,0.3);}
 .md-product-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:clamp(12px,1.2vw,16px);}
 .md-desc{font-size:clamp(12.5px,0.9vw,14px);line-height:1.65;color:rgba(255,255,255,0.62);margin:0;}

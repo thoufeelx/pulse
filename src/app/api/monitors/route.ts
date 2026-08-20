@@ -103,6 +103,24 @@ async function seedFirstObservation(monitor: any, source: any, productId: string
   }
 }
 
+async function tryAiScraperFallback(monitor: any, source: any, productId: string) {
+  const collector = await supabase
+    .from('scraper_collectors').select('collector_id').eq('monitor_source_id', source.id).single()
+  if (collector.data?.collector_id && !String(collector.data.collector_id).startsWith('pending_')) {
+    const raw = await runScraper(collector.data.collector_id, source.target_url)
+    const adapter = getSourceAdapter(source.source_type)
+    const obs = adapter.normalizeObservation(raw[0], source.source_name, source.target_url)
+    await supabase.from('price_observations').insert({
+      monitor_id: monitor.id, monitor_source_id: source.id, product_id: productId,
+      price: obs.price, currency: obs.currency, availability: obs.availability,
+      image_url: obs.imageUrl || null, product_url: obs.productUrl || source.target_url,
+      source: source.source_name, observed_at: new Date().toISOString(), validation_status: 'VERIFIED',
+    })
+    return true
+  }
+  return false
+}
+
 async function enrichWithDetails(monitor: any, source: any, productId: string, fallbackPrice?: number, fallbackImage?: string) {
   try {
     let details
@@ -110,23 +128,26 @@ async function enrichWithDetails(monitor: any, source: any, productId: string, f
       details = await scrapeProductDetails(source.target_url)
     } catch {
       console.log(`[PULSE] Unlocker blocked for ${source.source_name}, falling back to AI scraper...`)
-      const collector = await supabase
-        .from('scraper_collectors').select('collector_id').eq('monitor_source_id', source.id).single()
-      if (collector.data?.collector_id && !String(collector.data.collector_id).startsWith('pending_')) {
-        const raw = await runScraper(collector.data.collector_id, source.target_url)
-        const adapter = getSourceAdapter(source.source_type)
-        const obs = adapter.normalizeObservation(raw[0], source.source_name, source.target_url)
-        await supabase.from('price_observations').insert({
-          monitor_id: monitor.id, monitor_source_id: source.id, product_id: productId,
-          price: obs.price, currency: obs.currency, availability: obs.availability,
-          image_url: obs.imageUrl || null, product_url: obs.productUrl || source.target_url,
-          source: source.source_name, observed_at: new Date().toISOString(), validation_status: 'VERIFIED',
-        })
+      try {
+        await tryAiScraperFallback(monitor, source, productId)
+      } catch (err) {
+        console.error('[PULSE] AI scraper fallback failed:', err)
+        if (fallbackPrice) await seedFirstObservation(monitor, source, productId, fallbackPrice, fallbackImage)
       }
       return
     }
 
-    if (!details.name && !details.price && !details.imageUrl) return
+    if (!details.name && !details.price && !details.imageUrl) {
+      console.log(`[PULSE] Empty details from ${source.source_name}, trying AI scraper...`)
+      try {
+        const ok = await tryAiScraperFallback(monitor, source, productId)
+        if (!ok && fallbackPrice) await seedFirstObservation(monitor, source, productId, fallbackPrice, fallbackImage)
+      } catch (err) {
+        console.error('[PULSE] AI scraper fallback failed:', err)
+        if (fallbackPrice) await seedFirstObservation(monitor, source, productId, fallbackPrice, fallbackImage)
+      }
+      return
+    }
 
     const update: Record<string, unknown> = {}
     if (details.imageUrl) update.image_url = details.imageUrl
@@ -164,7 +185,7 @@ export async function POST(request: NextRequest) {
   if (body.product) {
     const { data: existing } = await supabase
       .from('products')
-      .select('id')
+      .select('*')
       .eq('name', body.product.name)
       .limit(1)
       .single()
@@ -172,6 +193,15 @@ export async function POST(request: NextRequest) {
     if (existing) {
       productId = existing.id
       product = existing
+      if (body.product.imageUrl && body.product.imageUrl !== existing.image_url) {
+        const { data: updated } = await supabase
+          .from('products')
+          .update({ image_url: body.product.imageUrl })
+          .eq('id', existing.id)
+          .select('*')
+          .single()
+        if (updated) product = updated
+      }
     } else {
       const { data: newProduct } = await supabase.from('products').insert({
         name: body.product.name,
@@ -202,8 +232,13 @@ export async function POST(request: NextRequest) {
     : classifyRetailer(targetUrl || (selectedSource?.retailer || product.name))
 
   if (!targetUrl && selectedSource?.retailer) {
-    const retailerInfoForResolve = classifyRetailer(selectedSource.retailer)
-    targetUrl = (await resolveProductUrl(product.name, retailerInfoForResolve.domain)) || ''
+    try {
+      const retailerInfoForResolve = classifyRetailer(selectedSource.retailer)
+      targetUrl = (await resolveProductUrl(product.name, retailerInfoForResolve.domain)) || ''
+    } catch (err) {
+      console.error('[PULSE] resolveProductUrl failed, falling back to Google Shopping search:', err)
+      targetUrl = ''
+    }
   }
 
   const { variantId, country = 'IN', name, frequencyMinutes = 1440 } = body
@@ -221,7 +256,7 @@ export async function POST(request: NextRequest) {
     monitor_id: monitor.id,
     source_type: retailerInfo.type,
     source_name: retailerInfo.label,
-    target_url: targetUrl || `https://www.google.com/search?q=${encodeURIComponent(product.name)}`,
+    target_url: targetUrl || `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(product.name)}`,
     country,
   }).select().single()
 
@@ -267,11 +302,11 @@ export async function POST(request: NextRequest) {
 
   const searchPrice = selectedSource?.price || body.product?.price
   const searchImage = selectedSource?.imageUrl || body.product?.imageUrl
-  if (searchPrice && !targetUrl.includes('google.com/search')) {
+  if (searchPrice) {
     void seedFirstObservation(monitor, createdSource, productId, searchPrice, searchImage)
   }
 
-  if (!targetUrl.includes('google.com/search')) {
+  if (targetUrl && !targetUrl.includes('google.com/search')) {
     void enrichWithDetails(monitor, createdSource, productId, searchPrice, searchImage)
   }
 
