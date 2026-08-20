@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import DriftWall from '@/components/pulse/drift-wall'
 
 const REVEAL_AT = 0.42
@@ -15,6 +16,15 @@ const BOX_REVEAL_AT = 0.82
 const BOX_EXIT_AT = 0.86
 const BOX_NEXT_AT = 0.92
 const BOX_DISMISS_AT = 0.97
+
+const SUGGESTED_SEARCHES = [
+  'Samsung Galaxy S25 Ultra',
+  'iPhone 17 Pro',
+  'Sony WH-1000XM6',
+  'PS5 Slim',
+  'MacBook Air M4',
+  'AirPods Pro 3',
+]
 
 const HOW_STEPS = [
   {
@@ -274,6 +284,116 @@ const CSS = `
   object-position:center;
   display:block;
 }
+.ph-final-bar{
+  position:absolute;
+  left:50%;
+  bottom:clamp(48px,9vh,120px);
+  transform:translateX(-50%);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:clamp(14px,1.6vw,22px);
+  width:min(680px,88vw);
+  z-index:2;
+  pointer-events:auto;
+}
+.ph-search{
+  position:relative;
+  width:100%;
+  display:flex;
+  align-items:center;
+  background:rgba(8,8,10,0.62);
+  border:1px solid rgba(255,255,255,0.14);
+  border-radius:999px;
+  padding:clamp(10px,0.9vw,14px) clamp(14px,1.4vw,20px);
+  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(18px);
+  box-shadow:0 20px 60px -20px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.08);
+  transition:border-color .35s cubic-bezier(.22,1,.36,1), box-shadow .35s cubic-bezier(.22,1,.36,1);
+}
+.ph-search:focus-within{
+  border-color:rgba(255,59,59,0.55);
+  box-shadow:0 20px 70px -18px rgba(0,0,0,0.85), 0 0 0 4px rgba(255,59,59,0.12), inset 0 1px 0 rgba(255,255,255,0.1);
+}
+.ph-search .ph-search-icon{
+  flex:none;
+  width:clamp(30px,2.4vw,40px);
+  height:clamp(30px,2.4vw,40px);
+  border-radius:50%;
+  background:linear-gradient(135deg,#ff3b3b,#ff1a1a);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:#fff;
+  font-size:clamp(13px,1vw,16px);
+  box-shadow:0 0 24px rgba(255,59,59,0.45);
+}
+.ph-search input{
+  flex:1;
+  min-width:0;
+  background:transparent;
+  border:none;
+  outline:none;
+  color:#fff;
+  font-family:var(--font-inter),'Inter',sans-serif;
+  font-size:clamp(14px,1.1vw,18px);
+  font-weight:400;
+  padding:0 clamp(10px,1vw,14px);
+}
+.ph-search input::placeholder{color:rgba(255,255,255,0.38);}
+.ph-search .ph-search-go{
+  flex:none;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  background:rgba(255,255,255,0.08);
+  border:1px solid rgba(255,255,255,0.14);
+  border-radius:999px;
+  color:#fff;
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-size:clamp(12px,0.85vw,14px);
+  font-weight:600;
+  letter-spacing:.3px;
+  padding:clamp(8px,0.7vw,11px) clamp(14px,1.2vw,20px);
+  cursor:pointer;
+  transition:background .3s cubic-bezier(.22,1,.36,1), border-color .3s cubic-bezier(.22,1,.36,1), transform .2s;
+}
+.ph-search .ph-search-go:hover{
+  background:var(--ph-red);
+  border-color:var(--ph-red);
+  box-shadow:0 0 28px rgba(255,59,59,0.45);
+  transform:translateY(-1px);
+}
+.ph-search .ph-search-go:active{transform:translateY(0) scale(.96);}
+.ph-search-hint{
+  font-family:var(--font-inter),'Inter',sans-serif;
+  font-size:clamp(11px,0.8vw,13px);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  color:rgba(255,255,255,0.5);
+}
+.ph-search-chips{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:clamp(6px,0.7vw,10px);
+}
+.ph-search-chip{
+  font-family:var(--font-inter),'Inter',sans-serif;
+  font-size:clamp(11px,0.78vw,13px);
+  color:rgba(255,255,255,0.66);
+  background:rgba(255,255,255,0.05);
+  border:1px solid rgba(255,255,255,0.12);
+  border-radius:999px;
+  padding:clamp(5px,0.5vw,8px) clamp(11px,1vw,16px);
+  cursor:pointer;
+  transition:background .3s cubic-bezier(.22,1,.36,1), color .3s cubic-bezier(.22,1,.36,1), border-color .3s cubic-bezier(.22,1,.36,1);
+}
+.ph-search-chip:hover{
+  background:rgba(255,59,59,0.14);
+  border-color:rgba(255,59,59,0.5);
+  color:#fff;
+}
 
 /* Portrait lock overlay */
 .ph-portrait-lock{
@@ -290,6 +410,7 @@ const CSS = `
 `
 
 export default function HeroOverlay() {
+  const router = useRouter()
   const revealedRef = useRef(false)
   const [revealed, setRevealed] = useState(false)
   const secondRevealedRef = useRef(false)
@@ -301,6 +422,14 @@ export default function HeroOverlay() {
   const [titleOpacity, setTitleOpacity] = useState(0)
   const [monitorActive, setMonitorActive] = useState(false)
   const [isPortraitMobile, setIsPortraitMobile] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  const goToMonitor = (q?: string) => {
+    const query = (q ?? searchQuery).trim()
+    if (!query) return
+    router.push(`/monitor?q=${encodeURIComponent(query)}`)
+  }
 
   // Scroll reveal + portrait detection
   useEffect(() => {
@@ -555,6 +684,30 @@ export default function HeroOverlay() {
       {howPhase === 'dismiss' && (
         <div className="ph-final" aria-hidden={false}>
           <img src="/last.jpeg" alt="" draggable={false} />
+          <div className="ph-final-bar">
+            <form className="ph-search" onSubmit={(e) => { e.preventDefault(); goToMonitor() }}>
+              <span className="ph-search-icon">⌕</span>
+              <input
+                ref={searchRef}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search any product…"
+                aria-label="Search product to monitor"
+                autoFocus
+              />
+              <button type="submit" className="ph-search-go">
+                Monitor ↗
+              </button>
+            </form>
+            <div className="ph-search-hint">Try one of these</div>
+            <div className="ph-search-chips">
+              {SUGGESTED_SEARCHES.map((s) => (
+                <button key={s} type="button" className="ph-search-chip" onClick={() => { setSearchQuery(s); goToMonitor(s) }}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 

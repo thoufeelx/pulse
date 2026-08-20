@@ -1,135 +1,616 @@
 'use client'
 
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Activity, ArrowLeft, Package } from 'lucide-react'
+import { Loader2, Star, ExternalLink, Search, ArrowLeft, Package } from 'lucide-react'
+import { formatPrice } from '@/lib/utils'
 
-export default function MonitorPage() {
+interface SearchResult {
+  name: string
+  price: number
+  currency: string
+  imageUrl?: string
+  retailer: string
+  retailerType: 'AMAZON' | 'FLIPKART' | 'WEB'
+  rating?: number
+  reviews?: number
+  productUrl?: string
+}
+
+const SUGGESTED = [
+  'Samsung Galaxy S25 Ultra',
+  'iPhone 17 Pro',
+  'Sony WH-1000XM6',
+  'PS5 Slim',
+  'MacBook Air M4',
+  'AirPods Pro 3',
+]
+
+const RETAILER_FAVICON = (domain: string) => `https://www.google.com/s2/favicons?domain=${domain}&sz=64`
+
+function retailerDomain(retailer: string): string {
+  const map: Record<string, string> = { Amazon: 'amazon.in', Flipkart: 'flipkart.com', Croma: 'croma.com', Samsung: 'samsung.com' }
+  return map[retailer] || 'google.com'
+}
+
+function MonitorSearch() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const initialQuery = searchParams.get('q') || ''
+
+  const [query, setQuery] = useState(initialQuery)
+  const [results, setResults] = useState<SearchResult[]>([])
+  const [loading, setLoading] = useState(false)
+  const [searched, setSearched] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [creating, setCreating] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const handleSearch = useCallback(async (q: string) => {
+    const queryTrim = q.trim()
+    if (!queryTrim) return
+    setLoading(true)
+    setError(null)
+    setSearched(false)
+    setResults([])
+    try {
+      const res = await fetch(`/api/products?q=${encodeURIComponent(queryTrim)}`)
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Search failed')
+      setResults(data)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Search failed')
+      setResults([])
+    } finally {
+      setSearched(true)
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (initialQuery) handleSearch(initialQuery)
+  }, [initialQuery, handleSearch])
+
+  const handleMonitor = async (product: SearchResult) => {
+    setCreating(product.name)
+    setError(null)
+    try {
+      const res = await fetch('/api/monitors', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          product: { name: product.name, brand: product.name.split(' ')[0], imageUrl: product.imageUrl },
+          source: {
+            retailer: product.retailer,
+            retailerType: product.retailerType,
+            productUrl: product.productUrl || undefined,
+            price: product.price,
+            imageUrl: product.imageUrl,
+          },
+          frequencyMinutes: 1440,
+          country: 'IN',
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to start monitoring')
+      router.push(`/monitor/${data.monitor.id}`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to start monitoring')
+      setCreating(null)
+    }
+  }
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!query.trim()) return
+    router.push(`/monitor?q=${encodeURIComponent(query.trim())}`)
+    handleSearch(query)
+  }
+
   return (
-    <div style={{ minHeight: '100vh', background: '#000', color: '#fff', fontFamily: 'var(--font-inter), "Inter", sans-serif' }}>
-      {/* Header */}
-      <header style={{
-        position: 'sticky',
-        top: 0,
-        zIndex: 50,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 clamp(16px, 4vw, 48px)',
-        height: 64,
-        borderBottom: '1px solid rgba(255,255,255,0.08)',
-        background: 'rgba(0,0,0,0.7)',
-        backdropFilter: 'blur(12px)',
-      }}>
-        <Link href="/" style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          color: 'rgba(255,255,255,0.6)',
-          fontSize: 14,
-          textDecoration: 'none',
-          transition: 'color .2s',
-        }}>
-          <ArrowLeft style={{ width: 16, height: 16 }} />
+    <div className="mm-root">
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
+
+      <div className="mm-bg" aria-hidden="true">
+        <img src="/last.jpeg" alt="" draggable={false} />
+        <div className="mm-bg-veil" />
+      </div>
+
+      <header className="mm-header">
+        <Link href="/" className="mm-word">PULSE</Link>
+        <Link href="/" className="mm-home">
+          <ArrowLeft className="mm-home-icon" />
           Back to home
-        </Link>
-        <Link href="/" style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          textDecoration: 'none',
-          color: '#fff',
-        }}>
-          <div style={{
-            width: 32,
-            height: 32,
-            borderRadius: 8,
-            background: 'linear-gradient(135deg, #ff3b3b, #8b5cf6)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
-            <Activity style={{ width: 16, height: 16, color: '#0c0f0d' }} />
-          </div>
-          <span style={{
-            fontFamily: 'var(--font-poppins), "Poppins", sans-serif',
-            fontWeight: 700,
-            fontSize: 18,
-            letterSpacing: '-0.3px',
-          }}>PULSE</span>
         </Link>
       </header>
 
-      {/* Center content */}
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingTop: 'clamp(60px, 12vh, 140px)',
-        paddingLeft: 24,
-        paddingRight: 24,
-        textAlign: 'center',
-      }}>
-        <div style={{
-          fontFamily: 'var(--font-poppins), "Poppins", sans-serif',
-          fontWeight: 700,
-          fontSize: 'clamp(48px, 8vw, 96px)',
-          letterSpacing: 'clamp(2px, 0.8vw, 8px)',
-          color: '#fff',
-          textTransform: 'uppercase',
-          marginBottom: 'clamp(12px, 1.5vw, 20px)',
-        }}>
-          PULSE
-        </div>
-        <div style={{
-          fontSize: 'clamp(16px, 1.8vw, 24px)',
-          lineHeight: 1.5,
-          color: 'rgba(255,255,255,0.6)',
-          maxWidth: 400,
-          fontWeight: 400,
-        }}>
-          Real time<br />price monitoring
-        </div>
-      </div>
+      <main className="mm-main">
+        <div className="mm-hero">
+          <div className="mm-eyebrow">| &nbsp;PRICE MONITORING&nbsp; |</div>
+          <h1 className="mm-title">
+            Never Miss <span className="mm-red">a Beat</span>
+          </h1>
+          <p className="mm-sub">
+            Search any product — we pull live listings from Google and track the price for you every day.
+          </p>
 
-      {/* Empty state */}
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingTop: 'clamp(40px, 6vh, 80px)',
-        paddingLeft: 24,
-        paddingRight: 24,
-      }}>
-        <div style={{
-          width: 56,
-          height: 56,
-          borderRadius: 14,
-          background: 'rgba(255,255,255,0.04)',
-          border: '1px solid rgba(255,255,255,0.08)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          marginBottom: 16,
-        }}>
-          <Package style={{ width: 24, height: 24, color: 'rgba(255,255,255,0.25)' }} />
+          <form className="mm-search" onSubmit={submit}>
+            <Search className="mm-search-icon" />
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search any product… e.g. Samsung S25 Ultra"
+              aria-label="Search product to monitor"
+              autoFocus
+            />
+            <button type="submit" className="mm-search-go" disabled={loading}>
+              {loading ? <Loader2 className="mm-spin" /> : 'Search'}
+            </button>
+          </form>
+
+          <div className="mm-chips">
+            {SUGGESTED.map((s) => (
+              <button key={s} type="button" className="mm-chip" onClick={() => { setQuery(s); router.push(`/monitor?q=${encodeURIComponent(s)}`); handleSearch(s) }}>
+                {s}
+              </button>
+            ))}
+          </div>
         </div>
-        <div style={{
-          fontSize: 15,
-          color: 'rgba(255,255,255,0.35)',
-          fontWeight: 500,
-        }}>
-          No products have been added yet
-        </div>
-        <div style={{
-          fontSize: 13,
-          color: 'rgba(255,255,255,0.2)',
-          marginTop: 8,
-        }}>
-          Search for a product to start monitoring prices
-        </div>
-      </div>
+
+        {error && (
+          <div className="mm-error">
+            {error}
+          </div>
+        )}
+
+        {loading && (
+          <div className="mm-loading">
+            <Loader2 className="mm-spin" />
+            Searching Google for &ldquo;{query}&rdquo;…
+          </div>
+        )}
+
+        {!loading && searched && results.length === 0 && !error && (
+          <div className="mm-empty">
+            <div className="mm-empty-icon"><Package /></div>
+            <p className="mm-empty-title">No products found</p>
+            <p className="mm-empty-sub">We couldn&apos;t find &ldquo;{query}&rdquo; — try a different search.</p>
+          </div>
+        )}
+
+        {!loading && results.length > 0 && (
+          <>
+            <div className="mm-results-head">
+              <span className="mm-results-count">{results.length} listings found</span>
+              <span className="mm-results-note">for &ldquo;{query}&rdquo; — pick one to start tracking</span>
+            </div>
+            <div className="mm-grid">
+              {results.map((product, i) => (
+                <div
+                  key={`${product.name}-${product.retailer}-${i}`}
+                  className="mm-card"
+                  style={{ animationDelay: `${Math.min(i * 60, 600)}ms` }}
+                >
+                  <div className="mm-card-img">
+                    {product.imageUrl ? (
+                      <img src={product.imageUrl} alt={product.name} loading="lazy" />
+                    ) : (
+                      <img src={RETAILER_FAVICON(retailerDomain(product.retailer))} alt={product.retailer} loading="lazy" className="mm-favicon" />
+                    )}
+                  </div>
+                  <div className="mm-card-body">
+                    <div className="mm-card-retailer">{product.retailer}</div>
+                    <h3 className="mm-card-name">{product.name}</h3>
+                    <div className="mm-card-meta">
+                      {product.rating && (
+                        <span className="mm-rating">
+                          <Star className="mm-star" /> {product.rating}
+                          {product.reviews ? ` (${product.reviews.toLocaleString()})` : ''}
+                        </span>
+                      )}
+                      {product.productUrl && (
+                        <a href={product.productUrl} target="_blank" rel="noopener noreferrer" className="mm-card-link" onClick={(e) => e.stopPropagation()}>
+                          View <ExternalLink className="mm-link-icon" />
+                        </a>
+                      )}
+                    </div>
+                    <div className="mm-card-bottom">
+                      <span className="mm-price">{formatPrice(product.price, product.currency)}</span>
+                      <button
+                        className="mm-monitor-btn"
+                        onClick={() => handleMonitor(product)}
+                        disabled={creating === product.name}
+                      >
+                        {creating === product.name ? <Loader2 className="mm-spin" /> : 'Monitor ↗'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </main>
     </div>
   )
 }
+
+export default function MonitorPage() {
+  return (
+    <Suspense fallback={<div style={{ minHeight: '100vh', background: '#000' }} />}>
+      <MonitorSearch />
+    </Suspense>
+  )
+}
+
+const CSS = `
+.mm-root{
+  --mm-red:#ff3b3b;
+  position:relative;
+  min-height:100vh;
+  background:#000;
+  color:#fff;
+  font-family:var(--font-inter),'Inter',sans-serif;
+  overflow-x:hidden;
+}
+.mm-bg{
+  position:fixed;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+}
+.mm-bg img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  object-position:center;
+}
+.mm-bg-veil{
+  position:absolute;
+  inset:0;
+  background:
+    radial-gradient(ellipse 90% 70% at 50% 30%, transparent 0%, rgba(0,0,0,0.55) 75%, #000 100%),
+    linear-gradient(to bottom, rgba(0,0,0,0.72), rgba(0,0,0,0.62) 40%, rgba(0,0,0,0.88) 100%);
+}
+.mm-header{
+  position:relative;
+  z-index:20;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:clamp(18px,2.2vw,30px) clamp(24px,4vw,64px);
+}
+.mm-word{
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-weight:700;
+  font-size:clamp(16px,1.3vw,22px);
+  letter-spacing:.6px;
+  color:#fff;
+  text-decoration:none;
+}
+.mm-home{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:clamp(12.5px,0.9vw,15px);
+  color:rgba(255,255,255,0.72);
+  text-decoration:none;
+  border:1px solid rgba(255,255,255,0.14);
+  border-radius:999px;
+  padding:clamp(7px,0.6vw,10px) clamp(14px,1.2vw,20px);
+  background:rgba(255,255,255,0.05);
+  backdrop-filter:blur(10px);
+  transition:background .3s cubic-bezier(.22,1,.36,1), border-color .3s cubic-bezier(.22,1,.36,1), color .3s;
+}
+.mm-home:hover{
+  background:rgba(255,59,59,0.12);
+  border-color:rgba(255,59,59,0.5);
+  color:#fff;
+}
+.mm-home-icon{width:15px;height:15px;}
+.mm-main{
+  position:relative;
+  z-index:10;
+  max-width:1240px;
+  margin:0 auto;
+  padding:clamp(28px,4vh,60px) clamp(20px,4vw,48px) clamp(60px,8vh,110px);
+}
+.mm-hero{
+  text-align:center;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  margin-bottom:clamp(32px,4vw,56px);
+}
+.mm-eyebrow{
+  font-size:clamp(10px,0.78vw,13px);
+  letter-spacing:clamp(2.5px,0.2vw,4px);
+  color:var(--mm-red);
+  border-top:1px solid rgba(255,59,59,0.6);
+  border-bottom:1px solid rgba(255,59,59,0.6);
+  padding:clamp(5px,0.4vw,8px) 0;
+  margin-bottom:clamp(20px,2vw,30px);
+}
+.mm-title{
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-weight:700;
+  font-size:clamp(34px,5.5vw,76px);
+  line-height:1.05;
+  letter-spacing:-1px;
+  margin:0 0 clamp(14px,1.4vw,20px);
+}
+.mm-title .mm-red{color:var(--mm-red);}
+.mm-sub{
+  font-size:clamp(13px,1vw,16px);
+  line-height:1.6;
+  color:rgba(255,255,255,0.62);
+  max-width:560px;
+  margin:0 0 clamp(22px,2.4vw,34px);
+}
+.mm-search{
+  position:relative;
+  display:flex;
+  align-items:center;
+  width:min(620px,100%);
+  background:rgba(10,10,12,0.66);
+  border:1px solid rgba(255,255,255,0.16);
+  border-radius:999px;
+  padding:clamp(10px,1vw,14px) clamp(12px,1.2vw,16px) clamp(10px,1vw,14px) clamp(16px,1.6vw,22px);
+  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(18px);
+  box-shadow:0 22px 70px -22px rgba(0,0,0,0.9), inset 0 1px 0 rgba(255,255,255,0.08);
+  transition:border-color .35s cubic-bezier(.22,1,.36,1), box-shadow .35s cubic-bezier(.22,1,.36,1);
+}
+.mm-search:focus-within{
+  border-color:rgba(255,59,59,0.55);
+  box-shadow:0 22px 80px -20px rgba(0,0,0,0.9), 0 0 0 4px rgba(255,59,59,0.12), inset 0 1px 0 rgba(255,255,255,0.1);
+}
+.mm-search-icon{width:clamp(17px,1.2vw,20px);height:clamp(17px,1.2vw,20px);color:rgba(255,255,255,0.5);flex:none;}
+.mm-search input{
+  flex:1;
+  min-width:0;
+  background:transparent;
+  border:none;
+  outline:none;
+  color:#fff;
+  font-family:var(--font-inter),'Inter',sans-serif;
+  font-size:clamp(14px,1.1vw,17px);
+  padding:0 clamp(12px,1.2vw,18px);
+}
+.mm-search input::placeholder{color:rgba(255,255,255,0.36);}
+.mm-search-go{
+  flex:none;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  background:var(--mm-red);
+  color:#fff;
+  border:none;
+  border-radius:999px;
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-size:clamp(12px,0.85vw,14px);
+  font-weight:600;
+  letter-spacing:.3px;
+  padding:clamp(9px,0.8vw,12px) clamp(16px,1.4vw,24px);
+  cursor:pointer;
+  box-shadow:0 0 26px rgba(255,59,59,0.35);
+  transition:background .3s cubic-bezier(.22,1,.36,1), transform .2s, box-shadow .3s;
+}
+.mm-search-go:hover{background:#ff1a1a; box-shadow:0 0 34px rgba(255,59,59,0.5); transform:translateY(-1px);}
+.mm-search-go:active{transform:translateY(0) scale(.96);}
+.mm-search-go:disabled{opacity:.7; cursor:default; transform:none;}
+.mm-chips{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:clamp(6px,0.7vw,10px);
+  margin-top:clamp(16px,1.8vw,24px);
+}
+.mm-chip{
+  font-family:var(--font-inter),'Inter',sans-serif;
+  font-size:clamp(11px,0.78vw,13px);
+  color:rgba(255,255,255,0.66);
+  background:rgba(255,255,255,0.05);
+  border:1px solid rgba(255,255,255,0.12);
+  border-radius:999px;
+  padding:clamp(5px,0.5vw,8px) clamp(11px,1vw,16px);
+  cursor:pointer;
+  transition:background .3s cubic-bezier(.22,1,.36,1), color .3s, border-color .3s;
+}
+.mm-chip:hover{
+  background:rgba(255,59,59,0.14);
+  border-color:rgba(255,59,59,0.5);
+  color:#fff;
+}
+.mm-error{
+  margin:0 auto clamp(18px,2vw,26px);
+  max-width:640px;
+  padding:clamp(12px,1.2vw,16px) clamp(16px,1.6vw,22px);
+  background:rgba(255,59,59,0.1);
+  border:1px solid rgba(255,59,59,0.4);
+  border-radius:14px;
+  color:#ff8a8a;
+  font-size:clamp(12.5px,0.9vw,14px);
+  text-align:center;
+}
+.mm-loading{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  padding:clamp(30px,4vh,50px) 0;
+  color:rgba(255,255,255,0.6);
+  font-size:clamp(13px,0.9vw,15px);
+}
+.mm-spin{width:17px;height:17px;animation:mm-rotate 0.8s linear infinite;}
+@keyframes mm-rotate{to{transform:rotate(360deg);}}
+.mm-empty{
+  text-align:center;
+  padding:clamp(40px,6vh,70px) 0;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+}
+.mm-empty-icon{
+  width:60px;height:60px;
+  border-radius:16px;
+  border:1px solid rgba(255,255,255,0.1);
+  background:rgba(255,255,255,0.04);
+  display:flex;align-items:center;justify-content:center;
+  margin-bottom:16px;
+  color:rgba(255,255,255,0.35);
+}
+.mm-empty-icon svg{width:26px;height:26px;}
+.mm-empty-title{font-size:17px;font-weight:600;margin:0 0 6px;}
+.mm-empty-sub{font-size:13.5px;color:rgba(255,255,255,0.45);margin:0;}
+.mm-results-head{
+  display:flex;
+  align-items:baseline;
+  gap:10px;
+  margin-bottom:clamp(18px,2vw,26px);
+}
+.mm-results-count{
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-weight:700;
+  font-size:clamp(15px,1.2vw,19px);
+  color:#fff;
+}
+.mm-results-note{
+  font-size:clamp(12px,0.85vw,14px);
+  color:rgba(255,255,255,0.5);
+}
+.mm-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
+  gap:clamp(14px,1.4vw,20px);
+}
+.mm-card{
+  display:flex;
+  flex-direction:column;
+  background:rgba(10,10,12,0.62);
+  border:1px solid rgba(255,255,255,0.1);
+  border-radius:20px;
+  overflow:hidden;
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+  box-shadow:0 18px 50px -20px rgba(0,0,0,0.7);
+  transition:border-color .35s cubic-bezier(.22,1,.36,1), transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s cubic-bezier(.22,1,.36,1);
+  animation:mm-rise .6s cubic-bezier(.22,1,.36,1) both;
+}
+.mm-card:hover{
+  border-color:rgba(255,59,59,0.45);
+  transform:translateY(-4px);
+  box-shadow:0 26px 60px -20px rgba(0,0,0,0.8), 0 0 40px -12px rgba(255,59,59,0.25);
+}
+@keyframes mm-rise{
+  from{opacity:0; transform:translateY(22px);}
+  to{opacity:1; transform:translateY(0);}
+}
+.mm-card-img{
+  position:relative;
+  height:170px;
+  background:#0a0a0c;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
+}
+.mm-card-img img{width:100%;height:100%;object-fit:cover;}
+.mm-card-img .mm-favicon{width:44px;height:44px;object-fit:contain;}
+.mm-card-img::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(to top, rgba(10,10,12,0.55), transparent 45%);
+  pointer-events:none;
+}
+.mm-card-body{
+  display:flex;
+  flex-direction:column;
+  flex:1;
+  gap:clamp(8px,0.8vw,12px);
+  padding:clamp(14px,1.4vw,20px);
+}
+.mm-card-retailer{
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-size:clamp(10px,0.75vw,12px);
+  font-weight:600;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  color:var(--mm-red);
+}
+.mm-card-name{
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-size:clamp(14px,1.05vw,17px);
+  font-weight:600;
+  line-height:1.35;
+  color:#fff;
+  margin:0;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+.mm-card-meta{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+.mm-rating{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-size:clamp(11.5px,0.82vw,13px);
+  color:rgba(255,255,255,0.7);
+}
+.mm-star{width:13px;height:13px;fill:#fbbf24;color:#fbbf24;}
+.mm-card-link{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  font-size:clamp(11px,0.8vw,12.5px);
+  color:rgba(255,255,255,0.55);
+  text-decoration:none;
+  transition:color .25s;
+}
+.mm-card-link:hover{color:#fff;}
+.mm-link-icon{width:12px;height:12px;}
+.mm-card-bottom{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-top:auto;
+  padding-top:clamp(10px,1vw,14px);
+  border-top:1px solid rgba(255,255,255,0.08);
+}
+.mm-price{
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-weight:700;
+  font-size:clamp(17px,1.3vw,21px);
+  color:#fff;
+}
+.mm-monitor-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  background:var(--mm-red);
+  color:#fff;
+  border:none;
+  border-radius:999px;
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-size:clamp(12px,0.85vw,13.5px);
+  font-weight:600;
+  letter-spacing:.3px;
+  padding:clamp(8px,0.7vw,10px) clamp(15px,1.2vw,20px);
+  cursor:pointer;
+  box-shadow:0 0 20px rgba(255,59,59,0.3);
+  transition:background .3s cubic-bezier(.22,1,.36,1), transform .2s, box-shadow .3s;
+}
+.mm-monitor-btn:hover{background:#ff1a1a; box-shadow:0 0 28px rgba(255,59,59,0.5); transform:translateY(-1px);}
+.mm-monitor-btn:active{transform:translateY(0) scale(.96);}
+.mm-monitor-btn:disabled{opacity:.7; cursor:default; transform:none;}
+`
