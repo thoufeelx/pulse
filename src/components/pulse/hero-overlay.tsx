@@ -12,7 +12,7 @@ const TITLE_FADE_IN_END = 0.32
 const TITLE_FADE_OUT_START = 0.36
 const TITLE_FADE_OUT_END = 0.42
 const BOX_REVEAL_AT = 0.82
-const BOX_EXIT_AT = 0.87
+const BOX_EXIT_AT = 0.86
 const BOX_NEXT_AT = 0.92
 const BOX_DISMISS_AT = 0.97
 
@@ -234,11 +234,8 @@ const CSS = `
   display:flex;
   align-items:center;
   justify-content:center;
-  opacity:0;
   pointer-events:none;
-  transition:opacity .8s ease .1s;
 }
-.ph-how.next .ph-how-next{opacity:1;}
 .ph-how-next-wall{position:absolute; inset:0;}
 .ph-how-next-text{
   position:relative;
@@ -249,11 +246,7 @@ const CSS = `
   text-transform:uppercase;
   color:#fff;
   text-shadow:0 0 40px rgba(0,0,0,0.9);
-  opacity:0;
-  transform:translateY(18px);
-  transition:opacity .7s ease .25s, transform .7s cubic-bezier(.22,1,.36,1) .25s;
 }
-.ph-how.next .ph-how-next-text{opacity:1; transform:translateY(0);}
 @media (max-width:720px){
   .ph-how-inner{flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:32px; overflow-y:auto;}
   .ph-how-word{font-size:clamp(48px,13vw,72px);}
@@ -261,20 +254,18 @@ const CSS = `
 @media (prefers-reduced-motion: reduce){
   .ph-how{transition:none; transform:none;}
   .ph-how.dismiss{transform:translateY(-115%);}
-  .ph-how-word,.ph-how-right,.ph-how-step,.ph-how-next,.ph-how-next-text{transition:none; transform:none; opacity:1;}
+  .ph-how-word,.ph-how-right,.ph-how-step{transition:none; transform:none; opacity:1;}
   .ph-how.exit .ph-how-word,.ph-how.next .ph-how-word,.ph-how.exit .ph-how-right,.ph-how.next .ph-how-right{opacity:0; visibility:hidden;}
 }
 
-/* Final frame overlay */
+/* Final frame overlay — instant, no fade */
 .ph-final{
   position:fixed;
   inset:0;
   z-index:8;
   background:#000;
   overflow:hidden;
-  opacity:0;
   pointer-events:none;
-  transition:opacity 1.2s ease;
 }
 .ph-final img{
   width:100%;
@@ -283,7 +274,6 @@ const CSS = `
   object-position:center;
   display:block;
 }
-.ph-final.show{opacity:1;}
 
 /* Portrait lock overlay */
 .ph-portrait-lock{
@@ -306,6 +296,8 @@ export default function HeroOverlay() {
   const [secondRevealed, setSecondRevealed] = useState(false)
   const howPhaseRef = useRef<'hidden' | 'show' | 'exit' | 'next' | 'dismiss'>('hidden')
   const [howPhase, setHowPhase] = useState<'hidden' | 'show' | 'exit' | 'next' | 'dismiss'>('hidden')
+  const [wallOpacity, setWallOpacity] = useState(0)
+  const [textOpacity, setTextOpacity] = useState(0)
   const [titleOpacity, setTitleOpacity] = useState(0)
   const [monitorActive, setMonitorActive] = useState(false)
   const [isPortraitMobile, setIsPortraitMobile] = useState(false)
@@ -375,6 +367,15 @@ export default function HeroOverlay() {
           howPhaseRef.current = phase
           setHowPhase(phase)
         }
+
+        // Wall + text fade tied to scroll position (0.86 -> 0.92 -> 0.97),
+        // so there is never a black gap no matter how fast the user scrolls
+        const wallT = Math.max(0, Math.min(1, (progress - BOX_EXIT_AT) / (BOX_NEXT_AT - BOX_EXIT_AT)))
+        const textT = Math.max(0, Math.min(1, (progress - BOX_NEXT_AT + 0.012) / 0.024))
+        const nextOpacity = phase === 'next' || phase === 'dismiss' ? 1 : wallT
+        setWallOpacity((prev) => (Math.abs(prev - nextOpacity) > 0.005 ? nextOpacity : prev))
+        const txt = phase === 'next' || phase === 'dismiss' ? 1 : 0
+        setTextOpacity((prev) => (Math.abs(prev - txt) > 0.005 ? txt : prev))
       })
     }
 
@@ -550,10 +551,12 @@ export default function HeroOverlay() {
         </footer>
       </div>
 
-      {/* Final frame — appears once the HOW IT WORKS box dismisses */}
-      <div className={`ph-final${howPhase === 'dismiss' ? ' show' : ''}`} aria-hidden={howPhase !== 'dismiss'}>
-        <img src="/last.jpeg" alt="" draggable={false} />
-      </div>
+      {/* Final frame — appears instantly the moment the box starts sliding up */}
+      {howPhase === 'dismiss' && (
+        <div className="ph-final" aria-hidden={false}>
+          <img src="/last.jpeg" alt="" draggable={false} />
+        </div>
+      )}
 
       {/* HOW IT WORKS — closing chapter */}
       <div className={`ph-how${howPhase === 'hidden' ? '' : ` ${howPhase}`}`} aria-hidden={howPhase === 'hidden'}>
@@ -579,7 +582,7 @@ export default function HeroOverlay() {
             ))}
           </div>
         </div>
-        <div className="ph-how-next">
+        <div className="ph-how-next" style={{ opacity: wallOpacity }}>
           <div className="ph-how-next-wall" aria-hidden="true">
             <DriftWall
               items={WALL_ITEMS}
@@ -605,7 +608,7 @@ export default function HeroOverlay() {
               grayscale={false}
             />
           </div>
-          <span className="ph-how-next-text">SET IT, FORGET IT</span>
+          <span className="ph-how-next-text" style={{ opacity: textOpacity, transform: `translateY(${(1 - textOpacity) * 18}px)` }}>SET IT, FORGET IT</span>
         </div>
       </div>
     </div>
