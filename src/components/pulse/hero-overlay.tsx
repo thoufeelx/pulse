@@ -14,6 +14,7 @@ const TITLE_FADE_OUT_END = 0.42
 const BOX_REVEAL_AT = 0.88
 const BOX_EXIT_AT = 0.94
 const BOX_NEXT_AT = 0.965
+const BOX_DISMISS_AT = 0.99
 
 const HOW_STEPS = [
   {
@@ -167,6 +168,7 @@ const CSS = `
   overflow:hidden;
 }
 .ph-how.show,.ph-how.exit,.ph-how.next{transform:translateY(0);}
+.ph-how.dismiss{transform:translateY(-115%);}
 .ph-how-inner{
   width:100%;
   padding:clamp(32px,4vw,72px);
@@ -247,6 +249,7 @@ const CSS = `
 }
 @media (prefers-reduced-motion: reduce){
   .ph-how{transition:none; transform:none;}
+  .ph-how.dismiss{transform:translateY(-115%);}
   .ph-how-word,.ph-how-right{transition:none; transform:none; opacity:1;}
   .ph-how.exit .ph-how-word,.ph-how.next .ph-how-word,.ph-how.exit .ph-how-right,.ph-how.next .ph-how-right{opacity:0; visibility:hidden;}
   .ph-how-next{transition:none;}
@@ -271,8 +274,8 @@ export default function HeroOverlay() {
   const [revealed, setRevealed] = useState(false)
   const secondRevealedRef = useRef(false)
   const [secondRevealed, setSecondRevealed] = useState(false)
-  const howPhaseRef = useRef<'hidden' | 'show' | 'exit' | 'next'>('hidden')
-  const [howPhase, setHowPhase] = useState<'hidden' | 'show' | 'exit' | 'next'>('hidden')
+  const howPhaseRef = useRef<'hidden' | 'show' | 'exit' | 'next' | 'dismiss'>('hidden')
+  const [howPhase, setHowPhase] = useState<'hidden' | 'show' | 'exit' | 'next' | 'dismiss'>('hidden')
   const [titleOpacity, setTitleOpacity] = useState(0)
   const [monitorActive, setMonitorActive] = useState(false)
   const [isPortraitMobile, setIsPortraitMobile] = useState(false)
@@ -318,7 +321,7 @@ export default function HeroOverlay() {
         }
 
         // Second content: shows at SECOND_REVEAL_AT, stays while scrolling down, fades on scroll back up
-        const shouldShowSecond = progress >= SECOND_REVEAL_AT
+        const shouldShowSecond = progress >= SECOND_REVEAL_AT && progress < SECOND_HIDE_AT
 
         if (shouldShowSecond && !secondRevealedRef.current) {
           secondRevealedRef.current = true
@@ -329,12 +332,14 @@ export default function HeroOverlay() {
         }
 
         // HOW IT WORKS box: rises up once the About section has been read,
-        // then heading flies left / steps fly right to reveal the next content
-        let phase: 'hidden' | 'show' | 'exit' | 'next' = 'hidden'
+        // then heading flies left / steps fly right to reveal the next content,
+        // then the whole box slides up and away to reveal the final frame
+        let phase: 'hidden' | 'show' | 'exit' | 'next' | 'dismiss' = 'hidden'
         if (progress >= BOX_REVEAL_AT) {
           if (progress < BOX_EXIT_AT) phase = 'show'
           else if (progress < BOX_NEXT_AT) phase = 'exit'
-          else phase = 'next'
+          else if (progress < BOX_DISMISS_AT) phase = 'next'
+          else phase = 'dismiss'
         }
         if (phase !== howPhaseRef.current) {
           howPhaseRef.current = phase
