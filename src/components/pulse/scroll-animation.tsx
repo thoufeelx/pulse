@@ -1,11 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
+import { getFrame, preloadAllFrames } from '@/lib/frames'
 
 const TOTAL_FRAMES = 258
 const TRACK_HEIGHTS = 10
-const frameUrl = (index: number) => `/api/frame/${index + 1}?v=6`
-const PRELOAD_WINDOW = 12
 
 // Frame 108-175 advances faster (compressed scroll range: 0.42 -> 0.54)
 const SEG_B_P0 = 0.42
@@ -26,14 +25,11 @@ const frameFromProgress = (p: number): number => {
 
 export default function ScrollAnimation() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const frameRefs = useRef<(HTMLImageElement | null)[]>([])
-  const frameStates = useRef<('empty' | 'loading' | 'ready')[]>([])
+  const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
   const targetRef = useRef(0)
   const currentRef = useRef(0)
   const rafRef = useRef<number>(0)
   const viewportRef = useRef({ w: 0, h: 0 })
-
-  const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -41,9 +37,7 @@ export default function ScrollAnimation() {
 
     const ctx = canvas.getContext('2d', { willReadFrequently: false, alpha: false })
     if (!ctx) return
-
-    frameRefs.current = new Array(TOTAL_FRAMES).fill(null)
-    frameStates.current = new Array(TOTAL_FRAMES).fill('empty')
+    ctxRef.current = ctx
 
     const resize = () => {
       const dpr = window.devicePixelRatio || 1
@@ -53,55 +47,35 @@ export default function ScrollAnimation() {
       canvas.height = Math.round(viewportRef.current.h * dpr)
       canvas.style.width = `${viewportRef.current.w}px`
       canvas.style.height = `${viewportRef.current.h}px`
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.scale(dpr, dpr)
     }
     resize()
-    window.addEventListener('resize', resize)
 
-    const preload = async (index: number) => {
-      if (index < 0 || index >= TOTAL_FRAMES) return
-      if (frameStates.current[index] !== 'empty') return
-      frameStates.current[index] = 'loading'
-      const img = new Image()
-      img.src = frameUrl(index)
-      img.decoding = 'async'
-      frameRefs.current[index] = img
-      try {
-        await img.decode()
-        frameStates.current[index] = 'ready'
-      } catch {
-        frameStates.current[index] = 'empty'
-        frameRefs.current[index] = null
-      }
-    }
-
-    const ensureWindow = (center: number) => {
-      const start = Math.max(0, center - PRELOAD_WINDOW)
-      const end = Math.min(TOTAL_FRAMES - 1, center + PRELOAD_WINDOW)
-      for (let i = start; i <= end; i++) {
-        preload(i)
-      }
-    }
-
-    ensureWindow(0)
+    // Idempotent: shares the cache with LoadingScreen; no-op once preloaded.
+    void preloadAllFrames()
 
     const render = () => {
-      const canvas = canvasRef.current
-      if (!canvas) return
-      const ctx = canvas.getContext('2d')
-      if (!ctx) return
+      const c = ctxRef.current
+      if (!c) return
 
       const target = targetRef.current
-      const frame = frameRefs.current[target]
-      const state = frameStates.current[target]
+      const frame = getFrame(target)
 
-      if (frame && state === 'ready' && frame.complete) {
-        ctx.drawImage(frame, 0, 0, viewportRef.current.w, viewportRef.current.h)
-      } else if (currentRef.current !== target && frameRefs.current[currentRef.current]) {
-        ctx.drawImage(frameRefs.current[currentRef.current]!, 0, 0, viewportRef.current.w, viewportRef.current.h)
+      if (frame && frame.complete && frame.naturalWidth > 0) {
+        c.drawImage(frame, 0, 0, viewportRef.current.w, viewportRef.current.h)
+        currentRef.current = target
+      } else if (currentRef.current !== target && getFrame(currentRef.current)) {
+        const prev = getFrame(currentRef.current)!
+        if (prev.complete && prev.naturalWidth > 0) {
+          c.drawImage(prev, 0, 0, viewportRef.current.w, viewportRef.current.h)
+        } else {
+          c.fillStyle = '#000'
+          c.fillRect(0, 0, viewportRef.current.w, viewportRef.current.h)
+        }
       } else {
-        ctx.fillStyle = '#000'
-        ctx.fillRect(0, 0, viewportRef.current.w, viewportRef.current.h)
+        c.fillStyle = '#000'
+        c.fillRect(0, 0, viewportRef.current.w, viewportRef.current.h)
       }
     }
 
@@ -109,11 +83,7 @@ export default function ScrollAnimation() {
       const max = document.documentElement.scrollHeight - window.innerHeight
       const progress = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0
       const target = Math.min(TOTAL_FRAMES - 1, Math.round(frameFromProgress(progress)))
-
-      if (target !== targetRef.current) {
-        targetRef.current = target
-        ensureWindow(target)
-      }
+      targetRef.current = target
     }
 
     const loop = () => {
@@ -132,8 +102,6 @@ export default function ScrollAnimation() {
 
     updateTarget()
     loop()
-
-    setLoaded(true)
 
     return () => {
       window.removeEventListener('scroll', onScroll)
