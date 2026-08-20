@@ -38,8 +38,26 @@ const HOW_STEPS = [
   },
 ]
 
-const WALL_ITEMS = Array.from({ length: 15 }, (_, i) => ({
-  image: `/wall/tile-${String(i + 1).padStart(2, '0')}.jpg`,
+const WALL_IMAGES = [
+  '/wall/tile-01.webp',
+  '/wall/tile-02.webp',
+  '/wall/tile-03.png',
+  '/wall/tile-04.jfif',
+  '/wall/tile-05.jfif',
+  '/wall/tile-06.jfif',
+  '/wall/tile-07.jfif',
+  '/wall/tile-08.jfif',
+  '/wall/tile-09.jfif',
+  '/wall/tile-10.jfif',
+  '/wall/tile-11.jpg',
+  '/wall/tile-12.webp',
+  '/wall/tile-13.webp',
+  '/wall/tile-14.jpg',
+  '/wall/tile-15.webp',
+]
+
+const WALL_ITEMS = WALL_IMAGES.map((image, i) => ({
+  image,
   title: `Tracked product ${i + 1}`,
 }))
 
@@ -539,7 +557,7 @@ export default function HeroOverlay() {
               parallax={0.6}
               lift={64}
               fade={0.6}
-              dim={0.55}
+              dim={0.72}
               overlayColor="#000000"
               radius={14}
               roll={0}
@@ -547,7 +565,7 @@ export default function HeroOverlay() {
               grayscale={false}
             />
           </div>
-          <span className="ph-how-next-text">hey</span>
+          <span className="ph-how-next-text">SET IT, FORGET IT</span>
         </div>
       </div>
     </div>
