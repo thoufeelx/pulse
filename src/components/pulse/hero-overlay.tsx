@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import DriftWall from '@/components/pulse/drift-wall'
 
 const REVEAL_AT = 0.42
 const HIDE_AT = 0.54
@@ -11,6 +12,8 @@ const TITLE_FADE_IN_END = 0.32
 const TITLE_FADE_OUT_START = 0.36
 const TITLE_FADE_OUT_END = 0.42
 const BOX_REVEAL_AT = 0.88
+const BOX_EXIT_AT = 0.94
+const BOX_NEXT_AT = 0.965
 
 const HOW_STEPS = [
   {
@@ -34,6 +37,11 @@ const HOW_STEPS = [
     desc: 'Set a target price. The moment it hits, PULSE pings you — email or webhook, wherever you are.',
   },
 ]
+
+const WALL_ITEMS = Array.from({ length: 15 }, (_, i) => ({
+  image: `/wall/tile-${String(i + 1).padStart(2, '0')}.jpg`,
+  title: `Tracked product ${i + 1}`,
+}))
 
 const CSS = `
 *{box-sizing:border-box; margin:0; padding:0;}
@@ -127,7 +135,7 @@ const CSS = `
 /* HOW IT WORKS closing chapter */
 .ph-how{
   position:fixed;
-  inset:0.4in;
+  inset:0.3in;
   z-index:9;
   background:#000;
   border:1px solid rgba(255,255,255,0.08);
@@ -140,15 +148,14 @@ const CSS = `
   pointer-events:none;
   overflow:hidden;
 }
-.ph-how.show{transform:translateY(0);}
+.ph-how.show,.ph-how.exit,.ph-how.next{transform:translateY(0);}
 .ph-how-inner{
   width:100%;
-  max-width:1200px;
   padding:clamp(32px,4vw,72px);
   display:flex;
   flex-direction:row;
-  gap:clamp(40px,6vw,110px);
   align-items:center;
+  justify-content:space-between;
 }
 .ph-how-left{flex:1;}
 .ph-how-word{
@@ -160,47 +167,71 @@ const CSS = `
   text-transform:uppercase;
   color:#fff;
   margin:0;
-}
-.ph-how-word .red{color:var(--ph-red);}
-.ph-how-right{flex:1.1; display:flex; flex-direction:column; gap:clamp(18px,2vw,26px);}
-.ph-how-step{
-  display:flex;
-  gap:clamp(14px,1.4vw,22px);
+  transform:translateX(-130%);
   opacity:0;
-  transform:translateY(14px);
-  transition:opacity .6s ease, transform .6s cubic-bezier(.22,1,.36,1);
+  transition:transform .6s cubic-bezier(.22,1,.36,1), opacity .5s ease;
 }
-.ph-how.show .ph-how-step{opacity:1; transform:translateY(0);}
+.ph-how.show .ph-how-word{transform:translateX(0); opacity:1;}
+.ph-how.exit .ph-how-word,.ph-how.next .ph-how-word{transform:translateX(-130%); opacity:0;}
+.ph-how-word .red{color:#ff1a1a;}
+.ph-how-right{flex:0 0 auto; width:clamp(340px,40vw,540px); display:flex; flex-direction:column; gap:clamp(12px,1.2vw,16px); padding:clamp(28px,4vw,64px) 0; transform:translateX(130%); opacity:0; transition:transform .6s cubic-bezier(.22,1,.36,1), opacity .5s ease;}
+.ph-how.show .ph-how-right{transform:translateX(0); opacity:1;}
+.ph-how.exit .ph-how-right,.ph-how.next .ph-how-right{transform:translateX(130%); opacity:0; visibility:hidden;}
+.ph-how-step{display:flex; gap:clamp(10px,1vw,16px);}
 .ph-how-step .num{
   flex:none;
   font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
-  font-size:13px;
+  font-size:11px;
   font-weight:600;
   color:var(--ph-red);
-  padding-top:4px;
+  padding-top:3px;
 }
 .ph-how-step h3{
   font-family:var(--font-poppins),'Poppins',sans-serif;
   font-weight:600;
-  font-size:clamp(16px,1.4vw,20px);
+  font-size:clamp(13.5px,1vw,16px);
   color:#fff;
-  margin:0 0 4px;
+  margin:0 0 3px;
 }
 .ph-how-step p{
   font-family:var(--font-inter),'Inter',sans-serif;
-  font-size:clamp(13px,0.95vw,15px);
-  line-height:1.6;
+  font-size:clamp(11.5px,0.78vw,13px);
+  line-height:1.5;
   color:rgba(255,255,255,0.62);
   margin:0;
-  max-width:52ch;
+  max-width:44ch;
+}
+.ph-how-next{
+  position:absolute;
+  inset:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .7s ease;
+}
+.ph-how.next .ph-how-next{opacity:1;}
+.ph-how-next-wall{position:absolute; inset:0;}
+.ph-how-next-text{
+  position:relative;
+  z-index:1;
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-weight:700;
+  font-size:clamp(48px,8vw,140px);
+  text-transform:uppercase;
+  color:#fff;
+  text-shadow:0 0 40px rgba(0,0,0,0.9);
 }
 @media (max-width:720px){
-  .ph-how-inner{flex-direction:column; align-items:flex-start; gap:32px; overflow-y:auto;}
+  .ph-how-inner{flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:32px; overflow-y:auto;}
   .ph-how-word{font-size:clamp(48px,13vw,72px);}
 }
 @media (prefers-reduced-motion: reduce){
   .ph-how{transition:none; transform:none;}
-  .ph-how-step{opacity:1; transform:none; transition:none;}
+  .ph-how-word,.ph-how-right{transition:none; transform:none; opacity:1;}
+  .ph-how.exit .ph-how-word,.ph-how.next .ph-how-word,.ph-how.exit .ph-how-right,.ph-how.next .ph-how-right{opacity:0; visibility:hidden;}
+  .ph-how-next{transition:none;}
 }
 
 /* Portrait lock overlay */
@@ -222,8 +253,8 @@ export default function HeroOverlay() {
   const [revealed, setRevealed] = useState(false)
   const secondRevealedRef = useRef(false)
   const [secondRevealed, setSecondRevealed] = useState(false)
-  const howVisibleRef = useRef(false)
-  const [howVisible, setHowVisible] = useState(false)
+  const howPhaseRef = useRef<'hidden' | 'show' | 'exit' | 'next'>('hidden')
+  const [howPhase, setHowPhase] = useState<'hidden' | 'show' | 'exit' | 'next'>('hidden')
   const [titleOpacity, setTitleOpacity] = useState(0)
   const [monitorActive, setMonitorActive] = useState(false)
   const [isPortraitMobile, setIsPortraitMobile] = useState(false)
@@ -279,11 +310,17 @@ export default function HeroOverlay() {
           setSecondRevealed(false)
         }
 
-        // HOW IT WORKS box: rises up once the About section has been read
-        const shouldShowHow = progress >= BOX_REVEAL_AT
-        if (shouldShowHow !== howVisibleRef.current) {
-          howVisibleRef.current = shouldShowHow
-          setHowVisible(shouldShowHow)
+        // HOW IT WORKS box: rises up once the About section has been read,
+        // then heading flies left / steps fly right to reveal the next content
+        let phase: 'hidden' | 'show' | 'exit' | 'next' = 'hidden'
+        if (progress >= BOX_REVEAL_AT) {
+          if (progress < BOX_EXIT_AT) phase = 'show'
+          else if (progress < BOX_NEXT_AT) phase = 'exit'
+          else phase = 'next'
+        }
+        if (phase !== howPhaseRef.current) {
+          howPhaseRef.current = phase
+          setHowPhase(phase)
         }
       })
     }
@@ -461,7 +498,7 @@ export default function HeroOverlay() {
       </div>
 
       {/* HOW IT WORKS — closing chapter */}
-      <div className={`ph-how${howVisible ? ' show' : ''}`} aria-hidden={!howVisible}>
+      <div className={`ph-how${howPhase === 'hidden' ? '' : ` ${howPhase}`}`} aria-hidden={howPhase === 'hidden'}>
         <div className="ph-how-inner">
           <div className="ph-how-left">
             <h2 className="ph-how-word">
@@ -474,11 +511,7 @@ export default function HeroOverlay() {
           </div>
           <div className="ph-how-right">
             {HOW_STEPS.map((step, i) => (
-              <div
-                key={step.title}
-                className="ph-how-step"
-                style={{ transitionDelay: howVisible ? `${250 + i * 60}ms` : '0ms' }}
-              >
+              <div className="ph-how-step" key={step.title}>
                 <span className="num">0{i + 1}</span>
                 <div>
                   <h3>{step.title}</h3>
@@ -487,6 +520,34 @@ export default function HeroOverlay() {
               </div>
             ))}
           </div>
+        </div>
+        <div className="ph-how-next">
+          <div className="ph-how-next-wall" aria-hidden="true">
+            <DriftWall
+              items={WALL_ITEMS}
+              columns={5}
+              tileWidth={200}
+              tileHeight={132}
+              gap={18}
+              tilt={16}
+              turn={-14}
+              perspective={1200}
+              depth={120}
+              speed={42}
+              direction="up"
+              variance={0.45}
+              parallax={0.6}
+              lift={64}
+              fade={0.6}
+              dim={0.55}
+              overlayColor="#000000"
+              radius={14}
+              roll={0}
+              pauseOnHover={false}
+              grayscale={false}
+            />
+          </div>
+          <span className="ph-how-next-text">hey</span>
         </div>
       </div>
     </div>
