@@ -10,6 +10,30 @@ const TITLE_FADE_IN_START = 0.02
 const TITLE_FADE_IN_END = 0.32
 const TITLE_FADE_OUT_START = 0.36
 const TITLE_FADE_OUT_END = 0.42
+const BOX_REVEAL_AT = 0.88
+
+const HOW_STEPS = [
+  {
+    title: 'Search',
+    desc: 'Search any product in plain words — PULSE fans out across Amazon, Flipkart, Croma & more, live prices from every retailer in one glance.',
+  },
+  {
+    title: 'Compare',
+    desc: 'Every listing side by side — price, retailer, rating. Pick the exact variant, country and source that matters to you.',
+  },
+  {
+    title: 'Monitor',
+    desc: 'Click Monitor. PULSE locks onto the exact listing, reads its details, and captures the first price instantly.',
+  },
+  {
+    title: 'Track',
+    desc: 'PULSE checks the price every single day — automatically. No refreshing, no manual checking, no missed dips.',
+  },
+  {
+    title: 'Alert',
+    desc: 'Set a target price. The moment it hits, PULSE pings you — email or webhook, wherever you are.',
+  },
+]
 
 const CSS = `
 *{box-sizing:border-box; margin:0; padding:0;}
@@ -100,6 +124,85 @@ const CSS = `
   .ph-hero-row{gap:14px;}
 }
 
+/* HOW IT WORKS closing chapter */
+.ph-how{
+  position:fixed;
+  inset:0.4in;
+  z-index:9;
+  background:#000;
+  border:1px solid rgba(255,255,255,0.08);
+  border-radius:clamp(12px,2vw,24px);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  transform:translateY(105%);
+  transition:transform .9s cubic-bezier(.22,1,.36,1);
+  pointer-events:none;
+  overflow:hidden;
+}
+.ph-how.show{transform:translateY(0);}
+.ph-how-inner{
+  width:100%;
+  max-width:1200px;
+  padding:clamp(32px,4vw,72px);
+  display:flex;
+  flex-direction:row;
+  gap:clamp(40px,6vw,110px);
+  align-items:center;
+}
+.ph-how-left{flex:1;}
+.ph-how-word{
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-weight:700;
+  font-size:clamp(56px,8.5vw,160px);
+  line-height:.95;
+  letter-spacing:-0.02em;
+  text-transform:uppercase;
+  color:#fff;
+  margin:0;
+}
+.ph-how-word .red{color:var(--ph-red);}
+.ph-how-right{flex:1.1; display:flex; flex-direction:column; gap:clamp(18px,2vw,26px);}
+.ph-how-step{
+  display:flex;
+  gap:clamp(14px,1.4vw,22px);
+  opacity:0;
+  transform:translateY(14px);
+  transition:opacity .6s ease, transform .6s cubic-bezier(.22,1,.36,1);
+}
+.ph-how.show .ph-how-step{opacity:1; transform:translateY(0);}
+.ph-how-step .num{
+  flex:none;
+  font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  font-size:13px;
+  font-weight:600;
+  color:var(--ph-red);
+  padding-top:4px;
+}
+.ph-how-step h3{
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-weight:600;
+  font-size:clamp(16px,1.4vw,20px);
+  color:#fff;
+  margin:0 0 4px;
+}
+.ph-how-step p{
+  font-family:var(--font-inter),'Inter',sans-serif;
+  font-size:clamp(13px,0.95vw,15px);
+  line-height:1.6;
+  color:rgba(255,255,255,0.62);
+  margin:0;
+  max-width:52ch;
+}
+@media (max-width:720px){
+  .ph-how-inner{flex-direction:column; align-items:flex-start; gap:32px; overflow-y:auto;}
+  .ph-how-word{font-size:clamp(48px,13vw,72px);}
+}
+@media (prefers-reduced-motion: reduce){
+  .ph-how{transition:none; transform:none;}
+  .ph-how-step{opacity:1; transform:none; transition:none;}
+}
+
 /* Portrait lock overlay */
 .ph-portrait-lock{
   position:fixed;inset:0;z-index:1000;
@@ -119,6 +222,8 @@ export default function HeroOverlay() {
   const [revealed, setRevealed] = useState(false)
   const secondRevealedRef = useRef(false)
   const [secondRevealed, setSecondRevealed] = useState(false)
+  const howVisibleRef = useRef(false)
+  const [howVisible, setHowVisible] = useState(false)
   const [titleOpacity, setTitleOpacity] = useState(0)
   const [monitorActive, setMonitorActive] = useState(false)
   const [isPortraitMobile, setIsPortraitMobile] = useState(false)
@@ -172,6 +277,13 @@ export default function HeroOverlay() {
         } else if (!shouldShowSecond && secondRevealedRef.current) {
           secondRevealedRef.current = false
           setSecondRevealed(false)
+        }
+
+        // HOW IT WORKS box: rises up once the About section has been read
+        const shouldShowHow = progress >= BOX_REVEAL_AT
+        if (shouldShowHow !== howVisibleRef.current) {
+          howVisibleRef.current = shouldShowHow
+          setHowVisible(shouldShowHow)
         }
       })
     }
@@ -346,6 +458,36 @@ export default function HeroOverlay() {
           <div className="ph-scroll">↓ Scroll to explore</div>
           <div style={{ width: 90 }} />
         </footer>
+      </div>
+
+      {/* HOW IT WORKS — closing chapter */}
+      <div className={`ph-how${howVisible ? ' show' : ''}`} aria-hidden={!howVisible}>
+        <div className="ph-how-inner">
+          <div className="ph-how-left">
+            <h2 className="ph-how-word">
+              How
+              <br />
+              It
+              <br />
+              <span className="red">Works</span>
+            </h2>
+          </div>
+          <div className="ph-how-right">
+            {HOW_STEPS.map((step, i) => (
+              <div
+                key={step.title}
+                className="ph-how-step"
+                style={{ transitionDelay: howVisible ? `${250 + i * 60}ms` : '0ms' }}
+              >
+                <span className="num">0{i + 1}</span>
+                <div>
+                  <h3>{step.title}</h3>
+                  <p>{step.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   )
