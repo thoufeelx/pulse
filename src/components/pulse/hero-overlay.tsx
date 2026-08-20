@@ -14,7 +14,7 @@ const TITLE_FADE_OUT_END = 0.42
 const BOX_REVEAL_AT = 0.88
 const BOX_EXIT_AT = 0.94
 const BOX_NEXT_AT = 0.965
-const BOX_DISMISS_AT = 0.99
+const BOX_DISMISS_AT = 0.995
 
 const HOW_STEPS = [
   {
@@ -168,6 +168,7 @@ const CSS = `
   overflow:hidden;
 }
 .ph-how.show,.ph-how.exit,.ph-how.next{transform:translateY(0);}
+.ph-how.next,.ph-how.dismiss{transition-duration:.45s;}
 .ph-how.dismiss{transform:translateY(-115%);}
 .ph-how-inner{
   width:100%;
