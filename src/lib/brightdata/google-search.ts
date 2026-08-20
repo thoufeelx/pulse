@@ -1,5 +1,5 @@
-import { scrapeHtml } from '@/lib/brightdata/unlocker'
-import { classifyRetailer, type RetailerType } from '@/lib/retailers'
+import { scrapeHtml, liveSearchProducts } from '@/lib/brightdata/unlocker'
+import { classifyRetailer, isTrustedRetailer, type RetailerType } from '@/lib/retailers'
 
 export interface GoogleProductResult {
   name: string
@@ -11,6 +11,25 @@ export interface GoogleProductResult {
   rating?: number
   reviews?: number
   productUrl?: string
+  specs?: string[]
+}
+
+const SPEC_COLORS = [
+  'Silver', 'Titanium', 'Space Black', 'Black', 'White', 'Starlight', 'Midnight',
+  'Graphite', 'Deep Blue', 'Blue', 'Gold', 'Purple', 'Pink', 'Red', 'Green',
+  'Yellow', 'Grey', 'Gray', 'Rose', 'Ocean', 'Sand', 'Burgundy', 'Indigo',
+  'Cyan', 'Teal', 'Natural', 'Desert', 'Cobalt', 'Jade', 'Coral', 'Ivory', 'Charcoal',
+]
+
+export function parseSpecs(name: string): string[] {
+  const specs: string[] = []
+  const storage = name.match(/\b(\d+(?:\.\d+)?\s*(?:GB|TB))\b/i)
+  if (storage) specs.push(storage[1].toUpperCase())
+  for (const c of SPEC_COLORS) {
+    if (new RegExp(`\\b${c}\\b`, 'i').test(name)) { specs.push(c); break }
+  }
+  if (/\b5G\b/i.test(name) && !specs.includes('5G')) specs.push('5G')
+  return specs
 }
 
 function cleanText(s: string): string {
@@ -58,13 +77,50 @@ function parseOfferGrid(html: string): GoogleProductResult[] {
   return results
 }
 
+function tokenize(s: string): string[] {
+  return s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((t) => t.length > 1)
+}
+
+function matchImageByAlt(name: string, imageByAlt: Map<string, string>): string | undefined {
+  const nTokens = tokenize(name)
+  if (!nTokens.length) return undefined
+
+  const storage = (name.match(/\b(\d+(?:\.\d+)?\s*(?:gb|tb))\b/i) || [])[1]
+  const colorMatch = name.match(/\b(Silver|Titanium|Space Black|Black|White|Starlight|Midnight|Graphite|Deep Blue|Blue|Gold|Purple|Pink|Red|Green|Yellow|Grey|Gray|Rose|Ocean|Sand|Burgundy|Indigo|Cyan|Teal|Natural|Desert|Cobalt|Jade|Coral|Ivory|Charcoal)\b/i)
+  const color = colorMatch ? colorMatch[1].toLowerCase() : null
+
+  let best: string | undefined
+  let bestScore = -1
+  for (const [alt, url] of Array.from(imageByAlt.entries())) {
+    const aTokens = new Set(tokenize(alt))
+    let score = 0
+    for (const t of nTokens) if (aTokens.has(t)) score++
+    if (storage) {
+      const st = storage.toLowerCase().replace(/\s+/g, '')
+      if (alt.includes(st)) score += 3
+    }
+    if (color && alt.includes(color)) score += 2
+    if (score > bestScore) { bestScore = score; best = url }
+  }
+  if (bestScore >= 3) return best
+  return undefined
+}
+
 function parseCarousel(html: string): GoogleProductResult[] {
   const results: GoogleProductResult[] = []
   const seen = new Set<string>()
   const cards = html.split(/<product-viewer-entrypoint/).slice(1)
 
+const imageByAlt = new Map<string, string>()
+    const imgRe = /alt=\\*?["']([^"']*?)\\*?["'][^>]*?data-src=\\*?["'](https:\/\/encrypted-tbn\d?\.gstatic\.com\/(?:shopping|images)\?q(?:\\u003d|=)tbn[^"']+)\\*?["']/g
+    let imgM: RegExpExecArray | null
+    while ((imgM = imgRe.exec(html))) {
+      const alt = imgM[1].trim().replace(/\.$/, '').replace(/&amp;/g, '&')
+      imageByAlt.set(alt.toLowerCase(), imgM[2].replace(/\\u003d/g, '='))
+    }
+
   for (const card of cards) {
-    const labelMatch = card.match(/aria-label="([^"]*Go to product viewer for this item\.)"/)
+    const labelMatch = card.match(/aria-label=\\*?["']([^"']*Go to product viewer for this item\.)\\*?["']/)
     const label = labelMatch?.[1]
     if (!label) continue
 
@@ -72,18 +128,30 @@ function parseCarousel(html: string): GoogleProductResult[] {
     const price = priceMatch ? parsePrice(priceMatch[1]) : 0
     if (!price) continue
 
-    const name = cleanText(label.split('Current price:')[0].replace(/\.\s*$/, ''))
+    const name = cleanText(label.split('Current price:')[0].replace(/\.\s*$/, '')).replace(/\s+\d+%\s*OFF\.?$/i, '')
     if (!name) continue
 
-    const retailerMatch = label.match(/^([\s\S]*?)(?:\.\s*)?(?:Rated [\d.]+\s*out of 5|\d+% OFF)/)
-    const retailerText = label.match(/([A-Za-z][\w .&'-]*?)(?:\.\s*)?(?:Free delivery|Rated [\d.]+ out of 5)/)
     let retailer = 'Store'
-    if (retailerText) retailer = retailerText[1].trim().replace(/\s+& more.*$/, '').trim()
+    const tail = label.slice(label.indexOf('Current price:') + 'Current price:'.length)
+    const freeAt = tail.search(/\s+Free\b/i)
+    const ratedAt = tail.search(/\s+Rated\b/i)
+    let end = tail.length
+    if (freeAt > 0) end = Math.min(end, freeAt)
+    if (ratedAt > 0) end = Math.min(end, ratedAt)
+    retailer = tail.slice(0, end).trim()
+    retailer = retailer.replace(/^₹[\d,.]+\.\s*/, '')
+    retailer = retailer.replace(/^Was ₹[\d,.]+\.\s*/, '')
+    retailer = retailer.replace(/\s*&(?:amp;)? more\.?\s*$/i, '').replace(/\.$/, '').trim()
+    if (!retailer) retailer = 'Store'
 
     const ratingMatch = label.match(/Rated ([\d.]+) out of 5/)
     const reviewsMatch = label.match(/Rated [\d.]+ out of 5\.\s*([\dKkMm]+) reviews/)
 
-    const imageMatch = card.match(/data-src="(https:\/\/encrypted-tbn\d?\.gstatic\.com\/[^"]+)"/)
+    let imageUrl = matchImageByAlt(name, imageByAlt)
+    if (!imageUrl) {
+      const inlineImg = card.match(/\\x3cimg[^>]*?data-src=\\*?["'](https:\/\/encrypted-tbn\d?\.gstatic\.com\/shopping\?q(?:\\u003d|=)tbn[^"']+)\\*?["']/)
+      if (inlineImg) imageUrl = inlineImg[1].replace(/\\u003d/g, '=')
+    }
 
     const key = `${name}|${retailer}`
     if (seen.has(key)) continue
@@ -94,11 +162,12 @@ function parseCarousel(html: string): GoogleProductResult[] {
       name,
       price,
       currency: 'INR',
-      imageUrl: imageMatch?.[1],
+      imageUrl,
       retailer: retailerInfo.label,
       retailerType: retailerInfo.type,
       rating: ratingMatch ? parseFloat(ratingMatch[1]) : undefined,
       reviews: reviewsMatch ? parseReviewCount(reviewsMatch[1]) : undefined,
+      specs: parseSpecs(name),
     })
     if (results.length >= 12) break
   }
@@ -137,12 +206,58 @@ export async function resolveProductUrl(name: string, retailerDomain: string): P
   return undefined
 }
 
+function collectImagePool(html: string): string[] {
+  const urls: string[] = []
+  const seen = new Set<string>()
+  const re = /https:\/\/encrypted-tbn\d?\.gstatic\.com\/(?:shopping|images)\?q(?:\\u003d|=)tbn[^"'\\\s]+/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(html))) {
+    const u = m[0].replace(/\\u003d/g, '=')
+    if (!seen.has(u)) { seen.add(u); urls.push(u) }
+  }
+  return urls
+}
+
+export async function googleImageSearch(query: string, count = 12): Promise<string[]> {
+  const encoded = encodeURIComponent(query)
+  const url = `https://www.google.com/search?tbm=isch&q=${encoded}&gl=in&hl=en`
+
+  console.log(`[GOOGLE-IMG] Searching images: "${query}"`)
+  const html = await scrapeHtml(url, '--country in')
+
+  const urls: string[] = []
+  const seen = new Set<string>()
+  const re = /https:\/\/encrypted-tbn\d?\.gstatic\.com\/images\?q(?:\\u003d|=)tbn[^"\\&\s]+/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(html)) && urls.length < count) {
+    const u = m[0].replace(/\\u003d/g, '=')
+    if (!seen.has(u)) {
+      seen.add(u)
+      urls.push(u)
+    }
+  }
+  console.log(`[GOOGLE-IMG] Got ${urls.length} image URLs`)
+  return urls
+}
+
 export async function googleSearchProducts(query: string): Promise<GoogleProductResult[]> {
   const encoded = encodeURIComponent(query)
   const url = `https://www.google.com/search?q=${encoded}&gl=in&hl=en`
 
   console.log(`[GOOGLE] Searching: "${query}"`)
-  const html = await scrapeHtml(url, '--country in')
+
+  let html = ''
+  try {
+    html = await scrapeHtml(url, '--country in')
+  } catch (error) {
+    console.warn(`[GOOGLE] First scrape failed, retrying: ${error instanceof Error ? error.message : error}`)
+    try {
+      html = await scrapeHtml(url, '--country in')
+    } catch (error2) {
+      console.warn(`[GOOGLE] Retry failed too, falling back to direct retailer search: ${error2 instanceof Error ? error2.message : error2}`)
+      return fallbackRetailerSearch(query)
+    }
+  }
 
   const offers = parseOfferGrid(html)
   const carousel = parseCarousel(html)
@@ -156,8 +271,89 @@ export async function googleSearchProducts(query: string): Promise<GoogleProduct
     merged.push(item)
   }
 
-  console.log(`[GOOGLE] Found ${offers.length} direct offers + ${carousel.length} shopping results`)
-  return merged.slice(0, 12)
+  let trusted = merged.filter((m) => m.price > 0 && isTrustedRetailer(m.retailer) && !/\b(buy|lowest price)\b/i.test(m.name))
+  const byName = new Map<string, GoogleProductResult>()
+  for (const item of trusted) {
+    const key = item.name.toLowerCase()
+    if (!byName.has(key)) byName.set(key, item)
+  }
+  trusted = Array.from(byName.values()).slice(0, 12)
+
+  const missingImages = trusted.filter((m) => !m.imageUrl)
+  if (missingImages.length > 0) {
+    const pool = collectImagePool(html)
+    if (pool.length > 0) {
+      let imgIndex = 0
+      for (const item of trusted) {
+        if (!item.imageUrl && pool[imgIndex]) {
+          item.imageUrl = pool[imgIndex]
+          imgIndex++
+        }
+      }
+    } else {
+      try {
+        const images = await googleImageSearch(query, missingImages.length)
+        let imgIndex = 0
+        for (const item of trusted) {
+          if (!item.imageUrl && images[imgIndex]) {
+            item.imageUrl = images[imgIndex]
+            imgIndex++
+          }
+        }
+      } catch (error) {
+        console.error('[GOOGLE] Image fallback failed:', error instanceof Error ? error.message : error)
+      }
+    }
+  }
+
+  if (trusted.length === 0) {
+    console.log('[GOOGLE] No trusted listings found, falling back to direct retailer search')
+    return fallbackRetailerSearch(query)
+  }
+
+  console.log(`[GOOGLE] Found ${offers.length} direct offers + ${carousel.length} shopping results, ${trusted.length} from trusted retailers`)
+  return trusted
+}
+
+async function fallbackRetailerSearch(query: string): Promise<GoogleProductResult[]> {
+  const results: GoogleProductResult[] = []
+  try {
+    const amazon = await liveSearchProducts(query, 'AMAZON')
+    for (const item of amazon) {
+      results.push({
+        name: item.name,
+        price: item.price,
+        currency: item.currency,
+        imageUrl: item.imageUrl,
+        retailer: 'Amazon',
+        retailerType: 'AMAZON',
+        productUrl: item.productUrl,
+        specs: parseSpecs(item.name),
+      })
+    }
+  } catch (error) {
+    console.warn('[GOOGLE] Amazon fallback failed:', error instanceof Error ? error.message : error)
+  }
+  if (results.length === 0) {
+    try {
+      const flipkart = await liveSearchProducts(query, 'FLIPKART')
+      for (const item of flipkart) {
+        results.push({
+          name: item.name,
+          price: item.price,
+          currency: item.currency,
+          imageUrl: item.imageUrl,
+          retailer: 'Flipkart',
+          retailerType: 'FLIPKART',
+          productUrl: item.productUrl,
+          specs: parseSpecs(item.name),
+        })
+      }
+    } catch (error) {
+      console.warn('[GOOGLE] Flipkart fallback failed:', error instanceof Error ? error.message : error)
+    }
+  }
+  return results.slice(0, 12)
 }
 
 export async function searchOfferPrice(name: string, retailerDomain: string): Promise<number> {

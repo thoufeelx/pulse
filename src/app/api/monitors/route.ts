@@ -14,6 +14,29 @@ export async function GET() {
     .order('created_at', { ascending: false })
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!monitors || monitors.length === 0) return NextResponse.json([])
+
+  const monitorIds = monitors.map((m: any) => m.id)
+  const { data: observations } = await supabase
+    .from('price_observations')
+    .select('*')
+    .in('monitor_id', monitorIds)
+    .order('observed_at', { ascending: false })
+    .limit(1000)
+
+  const latestBySource = new Map<string, any>()
+  for (const obs of observations || []) {
+    const key = obs.monitor_source_id
+    if (!latestBySource.has(key)) latestBySource.set(key, obs)
+  }
+
+  for (const monitor of monitors as any[]) {
+    for (const source of monitor.monitor_sources || []) {
+      const latest = latestBySource.get(source.id)
+      source.price_observations = latest ? [latest] : []
+    }
+  }
+
   return NextResponse.json(monitors)
 }
 

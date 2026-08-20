@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Loader2, Star, ExternalLink, Search, ArrowLeft, Package } from 'lucide-react'
+import { Loader2, Star, ExternalLink, Search, ArrowLeft, Package, History } from 'lucide-react'
 import { formatPrice } from '@/lib/utils'
 
 interface SearchResult {
@@ -16,16 +16,8 @@ interface SearchResult {
   rating?: number
   reviews?: number
   productUrl?: string
+  specs?: string[]
 }
-
-const SUGGESTED = [
-  'Samsung Galaxy S25 Ultra',
-  'iPhone 17 Pro',
-  'Sony WH-1000XM6',
-  'PS5 Slim',
-  'MacBook Air M4',
-  'AirPods Pro 3',
-]
 
 const RETAILER_FAVICON = (domain: string) => `https://www.google.com/s2/favicons?domain=${domain}&sz=64`
 
@@ -56,11 +48,13 @@ function MonitorSearch() {
     setResults([])
     try {
       const res = await fetch(`/api/products?q=${encodeURIComponent(queryTrim)}`)
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Search failed')
-      setResults(data)
+      const text = await res.text()
+      let data: unknown = null
+      try { data = text ? JSON.parse(text) : null } catch { data = null }
+      if (!res.ok || !Array.isArray(data)) throw new Error('Search failed, please try again')
+      setResults(data as SearchResult[])
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Search failed')
+      setError(e instanceof Error ? e.message : 'Search failed, please try again')
       setResults([])
     } finally {
       setSearched(true)
@@ -92,11 +86,13 @@ function MonitorSearch() {
           country: 'IN',
         }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Failed to start monitoring')
-      router.push(`/monitor/${data.monitor.id}`)
+      const text = await res.text()
+      let data: unknown = null
+      try { data = text ? JSON.parse(text) : null } catch { data = null }
+      if (!res.ok || !data || typeof data !== 'object' || !('monitor' in data)) throw new Error('Failed to start monitoring, please try again')
+      router.push(`/monitor/${(data as { monitor: { id: string } }).monitor.id}`)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to start monitoring')
+      setError(e instanceof Error ? e.message : 'Failed to start monitoring, please try again')
       setCreating(null)
     }
   }
@@ -119,22 +115,20 @@ function MonitorSearch() {
 
       <header className="mm-header">
         <Link href="/" className="mm-word">PULSE</Link>
-        <Link href="/" className="mm-home">
-          <ArrowLeft className="mm-home-icon" />
-          Back to home
-        </Link>
+        <div className="mm-header-right">
+          <Link href="/monitors" className="mm-monitors-btn">
+            <History className="mm-monitors-icon" />
+            My Monitors
+          </Link>
+          <Link href="/" className="mm-home">
+            <ArrowLeft className="mm-home-icon" />
+            Back to home
+          </Link>
+        </div>
       </header>
 
       <main className="mm-main">
         <div className="mm-hero">
-          <div className="mm-eyebrow">| &nbsp;PRICE MONITORING&nbsp; |</div>
-          <h1 className="mm-title">
-            Never Miss <span className="mm-red">a Beat</span>
-          </h1>
-          <p className="mm-sub">
-            Search any product — we pull live listings from Google and track the price for you every day.
-          </p>
-
           <form className="mm-search" onSubmit={submit}>
             <Search className="mm-search-icon" />
             <input
@@ -149,14 +143,6 @@ function MonitorSearch() {
               {loading ? <Loader2 className="mm-spin" /> : 'Search'}
             </button>
           </form>
-
-          <div className="mm-chips">
-            {SUGGESTED.map((s) => (
-              <button key={s} type="button" className="mm-chip" onClick={() => { setQuery(s); router.push(`/monitor?q=${encodeURIComponent(s)}`); handleSearch(s) }}>
-                {s}
-              </button>
-            ))}
-          </div>
         </div>
 
         {error && (
@@ -168,7 +154,7 @@ function MonitorSearch() {
         {loading && (
           <div className="mm-loading">
             <Loader2 className="mm-spin" />
-            Searching Google for &ldquo;{query}&rdquo;…
+            Searching for &ldquo;{query}&rdquo;…
           </div>
         )}
 
@@ -184,7 +170,7 @@ function MonitorSearch() {
           <>
             <div className="mm-results-head">
               <span className="mm-results-count">{results.length} listings found</span>
-              <span className="mm-results-note">for &ldquo;{query}&rdquo; — pick one to start tracking</span>
+              <span className="mm-results-note">from trusted retailers — pick one to start tracking</span>
             </div>
             <div className="mm-grid">
               {results.map((product, i) => (
@@ -203,6 +189,13 @@ function MonitorSearch() {
                   <div className="mm-card-body">
                     <div className="mm-card-retailer">{product.retailer}</div>
                     <h3 className="mm-card-name">{product.name}</h3>
+                    {product.specs && product.specs.length > 0 && (
+                      <div className="mm-specs">
+                        {product.specs.map((s) => (
+                          <span key={s} className="mm-spec">{s}</span>
+                        ))}
+                      </div>
+                    )}
                     <div className="mm-card-meta">
                       {product.rating && (
                         <span className="mm-rating">
@@ -210,11 +203,14 @@ function MonitorSearch() {
                           {product.reviews ? ` (${product.reviews.toLocaleString()})` : ''}
                         </span>
                       )}
-                      {product.productUrl && (
-                        <a href={product.productUrl} target="_blank" rel="noopener noreferrer" className="mm-card-link" onClick={(e) => e.stopPropagation()}>
-                          View <ExternalLink className="mm-link-icon" />
-                        </a>
-                      )}
+                      {(() => {
+                        const buyUrl = product.productUrl || `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(product.name)}`
+                        return (
+                          <a href={buyUrl} target="_blank" rel="noopener noreferrer" className="mm-card-link" onClick={(e) => e.stopPropagation()}>
+                            Buy <ExternalLink className="mm-link-icon" />
+                          </a>
+                        )
+                      })()}
                     </div>
                     <div className="mm-card-bottom">
                       <span className="mm-price">{formatPrice(product.price, product.currency)}</span>
@@ -310,6 +306,23 @@ const CSS = `
   color:#fff;
 }
 .mm-home-icon{width:15px;height:15px;}
+.mm-header-right{display:flex;align-items:center;gap:clamp(10px,1vw,16px);}
+.mm-monitors-btn{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:clamp(12.5px,0.9vw,15px);
+  color:#fff;
+  text-decoration:none;
+  border:1px solid rgba(255,59,59,0.45);
+  border-radius:999px;
+  padding:clamp(7px,0.6vw,10px) clamp(14px,1.2vw,20px);
+  background:rgba(255,59,59,0.1);
+  backdrop-filter:blur(10px);
+  transition:background .3s cubic-bezier(.22,1,.36,1), border-color .3s cubic-bezier(.22,1,.36,1);
+}
+.mm-monitors-btn:hover{background:rgba(255,59,59,0.22);border-color:rgba(255,59,59,0.8);}
+.mm-monitors-icon{width:15px;height:15px;}
 .mm-main{
   position:relative;
   z-index:10;
@@ -318,42 +331,16 @@ const CSS = `
   padding:clamp(28px,4vh,60px) clamp(20px,4vw,48px) clamp(60px,8vh,110px);
 }
 .mm-hero{
-  text-align:center;
   display:flex;
   flex-direction:column;
   align-items:center;
-  margin-bottom:clamp(32px,4vw,56px);
-}
-.mm-eyebrow{
-  font-size:clamp(10px,0.78vw,13px);
-  letter-spacing:clamp(2.5px,0.2vw,4px);
-  color:var(--mm-red);
-  border-top:1px solid rgba(255,59,59,0.6);
-  border-bottom:1px solid rgba(255,59,59,0.6);
-  padding:clamp(5px,0.4vw,8px) 0;
-  margin-bottom:clamp(20px,2vw,30px);
-}
-.mm-title{
-  font-family:var(--font-poppins),'Poppins',sans-serif;
-  font-weight:700;
-  font-size:clamp(34px,5.5vw,76px);
-  line-height:1.05;
-  letter-spacing:-1px;
-  margin:0 0 clamp(14px,1.4vw,20px);
-}
-.mm-title .mm-red{color:var(--mm-red);}
-.mm-sub{
-  font-size:clamp(13px,1vw,16px);
-  line-height:1.6;
-  color:rgba(255,255,255,0.62);
-  max-width:560px;
-  margin:0 0 clamp(22px,2.4vw,34px);
+  margin-bottom:clamp(24px,3vw,40px);
 }
 .mm-search{
   position:relative;
   display:flex;
   align-items:center;
-  width:min(620px,100%);
+  width:min(720px,100%);
   background:rgba(10,10,12,0.66);
   border:1px solid rgba(255,255,255,0.16);
   border-radius:999px;
@@ -401,29 +388,6 @@ const CSS = `
 .mm-search-go:hover{background:#ff1a1a; box-shadow:0 0 34px rgba(255,59,59,0.5); transform:translateY(-1px);}
 .mm-search-go:active{transform:translateY(0) scale(.96);}
 .mm-search-go:disabled{opacity:.7; cursor:default; transform:none;}
-.mm-chips{
-  display:flex;
-  flex-wrap:wrap;
-  justify-content:center;
-  gap:clamp(6px,0.7vw,10px);
-  margin-top:clamp(16px,1.8vw,24px);
-}
-.mm-chip{
-  font-family:var(--font-inter),'Inter',sans-serif;
-  font-size:clamp(11px,0.78vw,13px);
-  color:rgba(255,255,255,0.66);
-  background:rgba(255,255,255,0.05);
-  border:1px solid rgba(255,255,255,0.12);
-  border-radius:999px;
-  padding:clamp(5px,0.5vw,8px) clamp(11px,1vw,16px);
-  cursor:pointer;
-  transition:background .3s cubic-bezier(.22,1,.36,1), color .3s, border-color .3s;
-}
-.mm-chip:hover{
-  background:rgba(255,59,59,0.14);
-  border-color:rgba(255,59,59,0.5);
-  color:#fff;
-}
 .mm-error{
   margin:0 auto clamp(18px,2vw,26px);
   max-width:640px;
@@ -517,13 +481,13 @@ const CSS = `
   justify-content:center;
   overflow:hidden;
 }
-.mm-card-img img{width:100%;height:100%;object-fit:cover;}
-.mm-card-img .mm-favicon{width:44px;height:44px;object-fit:contain;}
+.mm-card-img img{width:100%;height:100%;object-fit:contain;padding:14px;background:#0c0c0e;}
+.mm-card-img .mm-favicon{width:44px;height:44px;object-fit:contain;padding:0;background:transparent;}
 .mm-card-img::after{
   content:"";
   position:absolute;
   inset:0;
-  background:linear-gradient(to top, rgba(10,10,12,0.55), transparent 45%);
+  background:linear-gradient(to top, rgba(10,10,12,0.35), transparent 55%);
   pointer-events:none;
 }
 .mm-card-body{
@@ -552,6 +516,20 @@ const CSS = `
   -webkit-line-clamp:2;
   -webkit-box-orient:vertical;
   overflow:hidden;
+}
+.mm-specs{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+}
+.mm-spec{
+  font-family:var(--font-inter),'Inter',sans-serif;
+  font-size:clamp(10.5px,0.75vw,12px);
+  color:rgba(255,255,255,0.72);
+  background:rgba(255,255,255,0.06);
+  border:1px solid rgba(255,255,255,0.12);
+  border-radius:999px;
+  padding:3px 10px;
 }
 .mm-card-meta{
   display:flex;

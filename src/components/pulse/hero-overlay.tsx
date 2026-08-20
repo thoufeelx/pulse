@@ -297,6 +297,19 @@ const CSS = `
   z-index:2;
   pointer-events:auto;
 }
+.ph-final-title{
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-weight:700;
+  font-size:clamp(64px,10vw,190px);
+  letter-spacing:clamp(6px,1.2vw,24px);
+  color:#fff;
+  text-transform:uppercase;
+  line-height:1;
+  text-shadow:0 0 80px rgba(255,59,59,0.3);
+  user-select:none;
+  margin-bottom:clamp(20px,3vh,44px);
+}
+.ph-final-title .red{color:var(--ph-red);}
 .ph-search{
   position:relative;
   width:100%;
@@ -685,6 +698,7 @@ export default function HeroOverlay() {
         <div className="ph-final" aria-hidden={false}>
           <img src="/last.jpeg" alt="" draggable={false} />
           <div className="ph-final-bar">
+            <div className="ph-final-title">PULSE</div>
             <form className="ph-search" onSubmit={(e) => { e.preventDefault(); goToMonitor() }}>
               <span className="ph-search-icon">⌕</span>
               <input

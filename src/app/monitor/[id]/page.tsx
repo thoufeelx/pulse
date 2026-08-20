@@ -174,12 +174,18 @@ export default function MonitorDetailPage() {
                       <div className="md-stat-val">{(monitor.alerts || []).length} active</div>
                     </div>
                   </div>
-                  {latestObs?.product_url && (
-                    <a href={latestObs.product_url} target="_blank" rel="noopener noreferrer" className="md-buy">
-                      <ExternalLink className="md-icon-sm" />
-                      Buy on {latestObs.source || sources[0]?.source_name || 'store'}
-                    </a>
-                  )}
+                  {(() => {
+                    const buyUrl = latestObs?.product_url
+                      || sources[0]?.target_url
+                      || `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(monitor.products?.name || '')}`
+                    const buyLabel = latestObs?.source || sources[0]?.source_name || 'store'
+                    return (
+                      <a href={buyUrl} target="_blank" rel="noopener noreferrer" className="md-buy">
+                        <ExternalLink className="md-icon-sm" />
+                        Buy on {buyLabel}
+                      </a>
+                    )
+                  })()}
                 </div>
               </div>
             </div>

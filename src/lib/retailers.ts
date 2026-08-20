@@ -22,6 +22,51 @@ const KNOWN: { match: RegExp; type: RetailerType; label: string; domain: string 
   { match: /paytm/i, type: 'WEB', label: 'Paytm Mall', domain: 'paytmmall.com' },
 ]
 
+const TRUSTED_RETAILERS = new Set([
+  'Amazon',
+  'Flipkart',
+  'Croma',
+  'Samsung',
+  'Apple',
+  'Sony',
+  'OnePlus',
+  'Xiaomi',
+  'Realme',
+  'Google',
+  'Google Store',
+  'Nothing',
+  'Motorola',
+  'Asus',
+  'LG',
+  'Dell',
+  'HP',
+  'Lenovo',
+  'Acer',
+  'Bose',
+  'JBL',
+  'boAt',
+  'Noise',
+  'Reliance Digital',
+  'Vijay Sales',
+  'Tata CLiQ',
+  'Myntra',
+  'Ajio',
+  'Meesho',
+  'JioMart',
+  'Snapdeal',
+  'Paytm Mall',
+])
+
+export function isTrustedRetailer(retailer: string): boolean {
+  if (!retailer) return false
+  const lower = retailer.toLowerCase()
+  const trustedArray = Array.from(TRUSTED_RETAILERS)
+  for (const trusted of trustedArray) {
+    if (lower === trusted.toLowerCase()) return true
+  }
+  return /^(apple|samsung|sony|oneplus|xiaomi|realme|nothing|motorola|asus|bose|jbl|boat|noise|google|lg|dell|hp|lenovo|acer)\s/.test(lower)
+}
+
 export function classifyRetailer(urlOrName: string): RetailerInfo {
   const text = urlOrName || ''
   for (const known of KNOWN) {
