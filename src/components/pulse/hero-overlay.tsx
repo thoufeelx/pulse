@@ -265,6 +265,26 @@ const CSS = `
   .ph-how.exit .ph-how-word,.ph-how.next .ph-how-word,.ph-how.exit .ph-how-right,.ph-how.next .ph-how-right{opacity:0; visibility:hidden;}
 }
 
+/* Final frame overlay */
+.ph-final{
+  position:fixed;
+  inset:0;
+  z-index:8;
+  background:#000;
+  overflow:hidden;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity 1.2s ease;
+}
+.ph-final img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  object-position:center;
+  display:block;
+}
+.ph-final.show{opacity:1;}
+
 /* Portrait lock overlay */
 .ph-portrait-lock{
   position:fixed;inset:0;z-index:1000;
@@ -528,6 +548,11 @@ export default function HeroOverlay() {
           <div className="ph-scroll">↓ Scroll to explore</div>
           <div style={{ width: 90 }} />
         </footer>
+      </div>
+
+      {/* Final frame — appears once the HOW IT WORKS box dismisses */}
+      <div className={`ph-final${howPhase === 'dismiss' ? ' show' : ''}`} aria-hidden={howPhase !== 'dismiss'}>
+        <img src="/last.jpeg" alt="" draggable={false} />
       </div>
 
       {/* HOW IT WORKS — closing chapter */}
