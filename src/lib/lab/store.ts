@@ -1,0 +1,114 @@
+export interface LabEvent {
+  ts: string
+  level: 'info' | 'success' | 'warn' | 'error' | 'heal'
+  phase: string
+  message: string
+}
+
+export type LabStatus =
+  | 'CAPTURING_BASELINE'
+  | 'READY'
+  | 'RUNNING'
+  | 'HEALING'
+  | 'HEALTHY_PASS'
+  | 'ANOMALY_DETECTED'
+  | 'RECOVERED'
+  | 'HEAL_FAILED'
+  | 'SESSION_FAILED'
+
+export interface LabBaseline {
+  capturedAt: string
+  raw: Record<string, unknown>
+  normalized: {
+    productName?: string
+    brand?: string
+    price: number
+    currency: string
+    availability: string
+    imageUrl?: string
+    productUrl?: string
+  }
+  durationMs: number
+}
+
+export interface LabSession {
+  id: string
+  sourceType: 'AMAZON' | 'FLIPKART' | 'WEB'
+  label: string
+  status: LabStatus
+  productionCollectorId: string
+  labCollectorId: string | null
+  labProvisioning: boolean
+  targetUrl: string
+  baseline: LabBaseline | null
+  lastMutation: Record<string, unknown> | null
+  mutatedRaw: Record<string, unknown> | null
+  validationOutcome: Record<string, unknown> | null
+  healingEventId: string | null
+  healedPrice: number | null
+  events: LabEvent[]
+  createdAt: string
+}
+
+interface LabStore {
+  sessions: Map<string, LabSession>
+}
+
+const globalStore = globalThis as unknown as { __pulseLabStore?: LabStore }
+
+function store(): LabStore {
+  if (!globalStore.__pulseLabStore) {
+    globalStore.__pulseLabStore = { sessions: new Map() }
+  }
+  return globalStore.__pulseLabStore
+}
+
+const SESSION_TTL_MS = 2 * 60 * 60 * 1000
+
+function prune() {
+  const now = Date.now()
+  Array.from(store().sessions.entries()).forEach(([id, s]) => {
+    if (now - Date.parse(s.createdAt) > SESSION_TTL_MS) store().sessions.delete(id)
+  })
+}
+
+export function createSession(sourceType: LabSession['sourceType']): LabSession {
+  prune()
+  const session: LabSession = {
+    id: `lab_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+    sourceType,
+    label: `RESILIENCE-LAB · ${sourceType}`,
+    status: 'CAPTURING_BASELINE',
+    productionCollectorId: '',
+    labCollectorId: null,
+    labProvisioning: false,
+    targetUrl: '',
+    baseline: null,
+    lastMutation: null,
+    mutatedRaw: null,
+    validationOutcome: null,
+    healingEventId: null,
+    healedPrice: null,
+    events: [],
+    createdAt: new Date().toISOString(),
+  }
+  store().sessions.set(session.id, session)
+  return session
+}
+
+export function getSession(id: string): LabSession | undefined {
+  return store().sessions.get(id)
+}
+
+export function updateSession(id: string, patch: Partial<LabSession>): LabSession | undefined {
+  const s = store().sessions.get(id)
+  if (!s) return undefined
+  Object.assign(s, patch)
+  return s
+}
+
+export function addEvent(id: string, level: LabEvent['level'], phase: string, message: string): void {
+  const s = store().sessions.get(id)
+  if (!s) return
+  s.events.push({ ts: new Date().toISOString(), level, phase, message })
+}

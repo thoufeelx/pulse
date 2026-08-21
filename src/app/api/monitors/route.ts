@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/db/supabase'
 import { MonitorCreateSchema } from '@/lib/validation/schemas'
 import { createScraper, isBrightDataConfigured, runScraper } from '@/lib/brightdata/client'
+import { PRODUCTION_COLLECTORS as PREFERRED_COLLECTORS } from '@/lib/brightdata/collectors'
 import { getSourceAdapter } from '@/lib/adapters/sources'
 import { resolveProductUrl } from '@/lib/brightdata/google-search'
 import { scrapeProductDetails } from '@/lib/brightdata/details'
@@ -38,12 +39,6 @@ export async function GET() {
   }
 
   return NextResponse.json(monitors)
-}
-
-const PREFERRED_COLLECTORS: Record<string, string> = {
-  AMAZON: 'c_mszqvwfu1i0r0893nw',
-  FLIPKART: 'c_mszqvy3l1vwg2oa9oz',
-  WEB: 'c_mszqs0mwrjzk6l99a',
 }
 
 async function getOrCreateSharedScraper(
