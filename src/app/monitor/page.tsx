@@ -171,7 +171,7 @@ function MonitorSearch() {
           <>
             <div className="mm-results-head">
               <span className="mm-results-count">{results.length} listings found</span>
-              <span className="mm-results-note">from trusted retailers — pick one to start tracking</span>
+              <span className="mm-results-note">live prices — PULSE verifies every reading automatically once you start monitoring</span>
             </div>
             <div className="mm-grid">
               {results.map((product, i) => (
@@ -188,7 +188,7 @@ function MonitorSearch() {
                     )}
                   </div>
                   <div className="mm-card-body">
-                    <div className="mm-card-retailer">{product.retailer}</div>
+                    <div className="mm-card-retailer">{product.retailer}<span className="mm-live-badge">● LIVE</span></div>
                     <h3 className="mm-card-name">{product.name}</h3>
                     {product.specs && product.specs.length > 0 && (
                       <div className="mm-specs">
@@ -571,6 +571,17 @@ const CSS = `
   font-weight:700;
   font-size:clamp(17px,1.3vw,21px);
   color:#fff;
+}
+.mm-live-badge{
+  display:inline-flex;align-items:center;gap:4px;
+  margin-left:8px;
+  font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  font-size:9px;font-weight:700;letter-spacing:1.2px;
+  color:#7dd3a8;
+  border:1px solid rgba(125,211,168,0.4);
+  background:rgba(125,211,168,0.08);
+  border-radius:999px;padding:2px 8px;
+  vertical-align:middle;
 }
 .mm-monitor-btn{
   display:inline-flex;
