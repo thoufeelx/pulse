@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, Star, ExternalLink, Search, ArrowLeft, Package, History } from 'lucide-react'
 import { formatPrice } from '@/lib/utils'
+import { buildRetailerSearchUrl } from '@/lib/retailers'
 
 interface SearchResult {
   name: string
@@ -204,7 +205,7 @@ function MonitorSearch() {
                         </span>
                       )}
                       {(() => {
-                        const buyUrl = product.productUrl || `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(product.name)}`
+                        const buyUrl = product.productUrl || buildRetailerSearchUrl(product.retailerType, product.name)
                         return (
                           <a href={buyUrl} target="_blank" rel="noopener noreferrer" className="mm-card-link" onClick={(e) => e.stopPropagation()}>
                             Buy <ExternalLink className="mm-link-icon" />

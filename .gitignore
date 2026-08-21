@@ -38,3 +38,10 @@ next-env.d.ts
 *.log
 test_*.html
 
+# playwright artifacts
+/playwright-report/
+/test-results/
+
+# local screenshots
+/*.png
+

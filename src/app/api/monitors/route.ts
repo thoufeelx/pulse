@@ -5,7 +5,7 @@ import { createScraper, isBrightDataConfigured, runScraper } from '@/lib/brightd
 import { getSourceAdapter } from '@/lib/adapters/sources'
 import { resolveProductUrl } from '@/lib/brightdata/google-search'
 import { scrapeProductDetails } from '@/lib/brightdata/details'
-import { classifyRetailer } from '@/lib/retailers'
+import { buildRetailerSearchUrl, classifyRetailer } from '@/lib/retailers'
 
 export async function GET() {
   const { data: monitors, error } = await supabase
@@ -226,20 +226,13 @@ export async function POST(request: NextRequest) {
   if (!product) return NextResponse.json({ error: 'Product not found' }, { status: 404 })
 
   const selectedSource = body.source || body.sources?.[0]
-  let targetUrl = selectedSource?.productUrl || selectedSource?.targetUrl || ''
   const retailerInfo = selectedSource?.retailerType
     ? classifyRetailer(selectedSource.retailer || selectedSource.productUrl || selectedSource.sourceName || '')
-    : classifyRetailer(targetUrl || (selectedSource?.retailer || product.name))
+    : classifyRetailer((selectedSource?.targetUrl || selectedSource?.productUrl) || (selectedSource?.retailer || product.name))
 
-  if (!targetUrl && selectedSource?.retailer) {
-    try {
-      const retailerInfoForResolve = classifyRetailer(selectedSource.retailer)
-      targetUrl = (await resolveProductUrl(product.name, retailerInfoForResolve.domain)) || ''
-    } catch (err) {
-      console.error('[PULSE] resolveProductUrl failed, falling back to Google Shopping search:', err)
-      targetUrl = ''
-    }
-  }
+  const fallbackTargetUrl = buildRetailerSearchUrl(retailerInfo.type, product.name)
+  const targetUrl = selectedSource?.productUrl || selectedSource?.targetUrl || fallbackTargetUrl
+  const needsResolution = !selectedSource?.productUrl && !selectedSource?.targetUrl
 
   const { variantId, country = 'IN', name, frequencyMinutes = 1440 } = body
 
@@ -306,9 +299,28 @@ export async function POST(request: NextRequest) {
     void seedFirstObservation(monitor, createdSource, productId, searchPrice, searchImage)
   }
 
-  if (targetUrl && !targetUrl.includes('google.com/search')) {
-    void enrichWithDetails(monitor, createdSource, productId, searchPrice, searchImage)
-  }
+  void (async () => {
+    try {
+      let bestUrl = targetUrl
+      if (needsResolution) {
+        const resolved = await resolveProductUrl(product.name, retailerInfo.domain)
+        if (resolved) {
+          bestUrl = resolved
+          await supabase.from('monitor_sources').update({ target_url: resolved }).eq('id', createdSource.id)
+          if (createdCollector?.id) {
+            await supabase.from('scraper_collectors').update({ target_url: resolved }).eq('id', createdCollector.id)
+          }
+          await supabase.from('price_observations').update({ product_url: resolved }).eq('monitor_source_id', createdSource.id)
+          console.log(`[PULSE] Resolved ${retailerInfo.label} product URL: ${resolved}`)
+        }
+      }
+      if (!bestUrl.includes('google.com/search')) {
+        await enrichWithDetails(monitor, { ...createdSource, target_url: bestUrl }, productId, searchPrice, searchImage)
+      }
+    } catch (error) {
+      console.error('[PULSE] Background URL resolution / enrichment failed:', error)
+    }
+  })()
 
   return NextResponse.json({
     monitor,

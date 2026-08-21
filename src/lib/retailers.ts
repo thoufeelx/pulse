@@ -67,6 +67,18 @@ export function isTrustedRetailer(retailer: string): boolean {
   return /^(apple|samsung|sony|oneplus|xiaomi|realme|nothing|motorola|asus|bose|jbl|boat|noise|google|lg|dell|hp|lenovo|acer)\s/.test(lower)
 }
 
+export function buildRetailerSearchUrl(type: RetailerType, productName: string): string {
+  const q = encodeURIComponent(productName)
+  switch (type) {
+    case 'AMAZON':
+      return `https://www.amazon.in/s?k=${q}`
+    case 'FLIPKART':
+      return `https://www.flipkart.com/search?q=${q}`
+    default:
+      return `https://www.google.com/search?tbm=shop&q=${q}`
+  }
+}
+
 export function classifyRetailer(urlOrName: string): RetailerInfo {
   const text = urlOrName || ''
   for (const known of KNOWN) {

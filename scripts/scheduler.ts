@@ -5,7 +5,7 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!
 
 const supabase = createClient(supabaseUrl, supabaseServiceKey)
-const apiBase = process.env.NEXT_PUBLIC_SUPABASE_URL!
+const apiBase = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 
 async function runDueMonitors() {
   const now = new Date().toISOString()
