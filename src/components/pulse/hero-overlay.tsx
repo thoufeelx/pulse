@@ -29,23 +29,23 @@ const SUGGESTED_SEARCHES = [
 const HOW_STEPS = [
   {
     title: 'Search',
-    desc: 'Search any product in plain words — PULSE fans out across Amazon, Flipkart, Croma & more, live prices from every retailer in one glance.',
-  },
-  {
-    title: 'Compare',
-    desc: 'Every listing side by side — price, retailer, rating. Pick the exact variant, country and source that matters to you.',
+    desc: 'Type any product in plain words — PULSE fans out across Amazon, Flipkart and the open web, surfacing live listings in seconds.',
   },
   {
     title: 'Monitor',
-    desc: 'Click Monitor. PULSE locks onto the exact listing, reads its details, and captures the first price instantly.',
+    desc: 'Click Monitor. PULSE locks onto the exact listing with its own dedicated Bright Data collector and captures the first verified price.',
   },
   {
-    title: 'Track',
-    desc: 'PULSE checks the price every single day — automatically. No refreshing, no manual checking, no missed dips.',
+    title: 'Detect',
+    desc: 'The web changes constantly — layouts shift, selectors die. Every run is checked against a strict schema plus anomaly rules before it counts.',
   },
   {
-    title: 'Alert',
-    desc: 'Set a target price. The moment it hits, PULSE pings you — email or webhook, wherever you are.',
+    title: 'Heal',
+    desc: 'When validation fails, PULSE calls Bright Data\'s healing workflow: the collector rebuilds its extraction path, re-runs, and re-validates — automatically.',
+  },
+  {
+    title: 'Trust',
+    desc: 'Only verified observations reach your charts and alerts. Every break, heal and recovery is on record in the Healing Observatory.',
   },
 ]
 
@@ -559,6 +559,10 @@ export default function HeroOverlay() {
       scrollToAbout()
     } else if (label === 'History') {
       window.location.href = '/monitors'
+    } else if (label === 'Observatory') {
+      window.location.href = '/observatory'
+    } else if (label === 'Resilience Lab') {
+      window.location.href = '/lab'
     } else if (label === 'Start Monitoring') {
       const max = document.documentElement.scrollHeight - window.innerHeight
       window.scrollTo({ top: max, behavior: 'smooth' })
@@ -601,6 +605,8 @@ export default function HeroOverlay() {
           <nav className="ph-nav">
             <span onClick={() => handleNavClick('Home')}>Home</span>
             <span onClick={() => handleNavClick('About us')}>About us</span>
+            <span onClick={() => handleNavClick('Observatory')}>Observatory</span>
+            <span onClick={() => handleNavClick('Resilience Lab')} style={{ color: 'var(--ph-red)' }}>Resilience Lab</span>
             <span onClick={() => handleNavClick('History')}>History</span>
           </nav>
           <div className="ph-contact" onClick={() => handleNavClick('Start Monitoring')}>
@@ -635,14 +641,14 @@ export default function HeroOverlay() {
 
           <div className="ph-section-upper">
             <div className={revealCls()} style={{ transitionDelay: '0ms' }}>
-              <div className="ph-eyebrow">| &nbsp;PRODUCT MONITORING&nbsp; |</div>
+              <div className="ph-eyebrow">| &nbsp;THE PROBLEM&nbsp; |</div>
             </div>
 
             <div className={revealCls()} style={{ transitionDelay: '120ms' }}>
               <div className="ph-hero-row">
-                <div className="ph-headline">Never Miss<br />a Beat</div>
+                <div className="ph-headline">The Web<br />Changes.</div>
                 <div className="ph-headline ph-headline-right">
-                  on<br />the Web.
+                  Scrapers<br /><span style={{ color: 'var(--ph-red)' }}>Break.</span>
                 </div>
               </div>
             </div>
@@ -663,23 +669,23 @@ export default function HeroOverlay() {
               <div className="ph-hero-row" style={{ alignItems: 'flex-start', justifyContent: 'space-between', gap: 'clamp(40px,5vw,80px)' }}>
                 {/* Left side: ABOUT US */}
                 <div style={{ width: 'clamp(220px,22vw,400px)' }}>
-                  <div className="ph-eyebrow">| &nbsp;ABOUT US&nbsp; |</div>
+                  <div className="ph-eyebrow">| &nbsp;PULSE DETECTS&nbsp; |</div>
                   <div className="ph-headline-sm">
                     Set It. Forget It. Get Notified.
                   </div>
                   <div className="ph-headline-sub">
-                    Search for a product, pick the exact variant, country, and source — PULSE checks it every single day and pings you the moment the price hits the number you set. No refreshing tabs, no missed drops.
+                    Pick any product and PULSE watches it around the clock — every price run through strict validation before you ever see it. No refreshing tabs, no stale numbers, no silent failures.
                   </div>
                 </div>
 
                 {/* Right side: SELF HEALING */}
                 <div style={{ width: 'clamp(220px,22vw,400px)' }}>
-                  <div className="ph-eyebrow">| &nbsp;SELF HEALING&nbsp; |</div>
+                  <div className="ph-eyebrow-red">| &nbsp;BRIGHT DATA HEALS&nbsp; |</div>
                   <div className="ph-headline-sm">
-                    Introducing Self Healing, for Answers That Hold Up
+                    When a Scraper Dies, PULSE Rebuilds It
                   </div>
                   <div className="ph-headline-sub">
-                    When a scraper breaks — missing fields, malformed data, a layout shift — PULSE notices instantly and calls Bright Data's healing workflow to rebuild the extraction path automatically, so what you see stays trustworthy.
+                    The moment extraction breaks, PULSE triggers Bright Data's healing workflow — the collector repairs itself, re-runs the page, and re-validates the data on its own. You just watch the recovery happen live.
                   </div>
                 </div>
               </div>
@@ -775,7 +781,7 @@ export default function HeroOverlay() {
               grayscale={false}
             />
           </div>
-          <span className="ph-how-next-text" style={{ opacity: textOpacity, transform: `translateY(${(1 - textOpacity) * 18}px)` }}>SET IT, FORGET IT</span>
+          <span className="ph-how-next-text" style={{ opacity: textOpacity, transform: `translateY(${(1 - textOpacity) * 18}px)` }}>TRUSTED DATA</span>
         </div>
       </div>
     </div>
