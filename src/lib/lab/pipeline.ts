@@ -4,6 +4,7 @@ import { PRODUCTION_COLLECTORS, isProductionCollector } from '@/lib/brightdata/c
 import { getSourceAdapter } from '@/lib/adapters/sources'
 import type { SourceAdapter } from '@/lib/adapters/sources'
 import { validateAndNormalizeObservation, getPreviousObservation } from '@/lib/validation/engine'
+import { ProductObservationSchema } from '@/lib/validation/schemas'
 import { initiateHealing } from '@/lib/healing/engine'
 import { applyMutation } from '@/lib/lab/mutations'
 import type { LabMutation } from '@/lib/lab/mutations'
@@ -197,6 +198,13 @@ export async function captureBaseline(session: LabSession): Promise<LabSession> 
           productUrl: normalized.productUrl,
         },
         durationMs,
+      },
+      contract: {
+        zodFields: Object.keys(ProductObservationSchema.shape as Record<string, unknown>),
+        adapterSourceName: infra.adapter.sourceName,
+        extractionDescription: infra.adapter.buildScraperDescription({ name: infra.productName }, infra.country),
+        targetUrl: infra.targetUrl,
+        anomalyRule: 'price change > 200% vs last verified observation ⇒ UNVERIFIED',
       },
       status: 'READY',
     })

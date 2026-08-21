@@ -31,6 +31,14 @@ export interface LabBaseline {
   durationMs: number
 }
 
+export interface LabContract {
+  zodFields: string[]
+  adapterSourceName: string
+  extractionDescription: string
+  targetUrl: string
+  anomalyRule: string
+}
+
 export interface LabSession {
   id: string
   sourceType: 'AMAZON' | 'FLIPKART' | 'WEB'
@@ -41,6 +49,7 @@ export interface LabSession {
   labProvisioning: boolean
   targetUrl: string
   baseline: LabBaseline | null
+  contract: LabContract | null
   lastMutation: Record<string, unknown> | null
   mutatedRaw: Record<string, unknown> | null
   validationOutcome: Record<string, unknown> | null
@@ -84,6 +93,7 @@ export function createSession(sourceType: LabSession['sourceType']): LabSession 
     labProvisioning: false,
     targetUrl: '',
     baseline: null,
+    contract: null,
     lastMutation: null,
     mutatedRaw: null,
     validationOutcome: null,
