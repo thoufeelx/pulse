@@ -167,18 +167,30 @@ export async function captureBaseline(session: LabSession): Promise<LabSession> 
     const rawData = await runScraper(infra.productionCollectorId, infra.targetUrl)
     if (!rawData.length) throw new Error('Production collector returned no data')
 
-    const normalized = infra.adapter.normalizeObservation(rawData[0], session.label, infra.targetUrl)
+    // Real-world robustness: search pages often include placeholder rows (ads, empty shells).
+    // Pick the first item the adapter can actually extract a positive price from.
+    let chosenIndex = -1
+    let normalized = infra.adapter.normalizeObservation(rawData[0], session.label, infra.targetUrl)
+    for (let i = 0; i < rawData.length; i++) {
+      const candidate = infra.adapter.normalizeObservation(rawData[i], session.label, infra.targetUrl)
+      if (candidate.price > 0) {
+        normalized = candidate
+        chosenIndex = i
+        break
+      }
+    }
     const durationMs = Date.now() - started
 
     await supabase.from('scrape_runs').insert({
       monitor_source_id: infra.monitorSourceId,
       collector_id: infra.productionCollectorId,
-      status: 'success',
+      status: chosenIndex >= 0 ? 'success' : 'no_price_found',
       started_at: new Date(started).toISOString(),
       completed_at: new Date().toISOString(),
       duration_ms: durationMs,
       items_found: rawData.length,
-      validation_status: 'VERIFIED',
+      validation_status: chosenIndex >= 0 ? 'VERIFIED' : 'FAILED',
+      error_message: chosenIndex >= 0 ? null : `No item with extractable price among ${rawData.length} returned`,
     })
 
     updateSession(session.id, {
@@ -187,7 +199,7 @@ export async function captureBaseline(session: LabSession): Promise<LabSession> 
       targetUrl: infra.targetUrl,
       baseline: {
         capturedAt: new Date().toISOString(),
-        raw: rawData[0] as Record<string, unknown>,
+        raw: (chosenIndex >= 0 ? rawData[chosenIndex] : rawData[0]) as Record<string, unknown>,
         normalized: {
           productName: normalized.productName,
           brand: normalized.brand,
@@ -206,8 +218,15 @@ export async function captureBaseline(session: LabSession): Promise<LabSession> 
         targetUrl: infra.targetUrl,
         anomalyRule: 'price change > 200% vs last verified observation ⇒ UNVERIFIED',
       },
-      status: 'READY',
+      status: chosenIndex >= 0 ? 'READY' : 'SESSION_FAILED',
     })
+
+    if (chosenIndex < 0) {
+      addEvent(session.id, 'error', 'BASELINE', `Production collector returned ${rawData.length} items but none contained an extractable price — this is exactly the class of silent breakage PULSE exists to catch. Try restarting the session.`)
+      return getSession(session.id)!
+    }
+
+    addEvent(session.id, 'info', 'BASELINE', `${rawData.length} items received · using item #${chosenIndex + 1} (first with valid price)`)
     addEvent(session.id, 'success', 'BASELINE', `Baseline captured in ${(durationMs / 1000).toFixed(1)}s — ₹${normalized.price} ${normalized.currency} · ${normalized.availability}`)
     addEvent(session.id, 'info', 'READY', 'Session armed. Apply a mutation to the extraction output to begin.')
     return getSession(session.id)!
