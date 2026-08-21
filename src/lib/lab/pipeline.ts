@@ -103,8 +103,7 @@ export async function ensureLabInfrastructure(
   let { data: collectorRow } = await supabase
     .from('scraper_collectors')
     .select('*')
-    .eq('monitor_source_id', labSource.id)
-    .eq('status', 'lab')
+    .eq('source', `LAB_${sourceType}`)
     .maybeSingle()
 
   let labCollectorId = collectorRow?.collector_id ?? null
@@ -119,7 +118,7 @@ export async function ensureLabInfrastructure(
       throw new Error('Refusing to use production collector as lab clone')
     }
     labCollectorId = created.collector_id
-    await supabase.from('scraper_collectors').upsert(
+    const { error: upsertError } = await supabase.from('scraper_collectors').upsert(
       {
         monitor_source_id: labSource.id,
         collector_id: labCollectorId,
@@ -130,6 +129,7 @@ export async function ensureLabInfrastructure(
       },
       { onConflict: 'monitor_source_id' }
     )
+    if (upsertError) throw new Error(`Failed to persist lab collector: ${upsertError.message}`)
     await supabase.from('monitor_sources').update({ collector_id: labCollectorId, target_url: targetUrl }).eq('id', labSource.id)
   }
 
