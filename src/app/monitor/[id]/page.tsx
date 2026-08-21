@@ -84,7 +84,7 @@ export default function MonitorDetailPage() {
 
   // Trust signals — computed from real data only
   const healingEvents = sources.flatMap((s: any) => ((s.healing_events || []) as any[]).map((e: any) => ({ ...e, source_name: s.source_name })))
-  const healedRecent7d = healingEvents.filter((e) => e.verification_result === 'VERIFIED' && Date.now() - Date.parse(e.created_at) < 7 * 86400000)
+  const healedRecent7d = healingEvents.filter((e: any) => e.verification_result === 'VERIFIED' && Date.now() - Date.parse(e.created_at) < 7 * 86400000)
   const verifiedObs = allObs.filter((o: any) => o.validation_status === 'VERIFIED')
   const uptimePct = allObs.length ? Math.round((verifiedObs.length / allObs.length) * 100) : null
 
