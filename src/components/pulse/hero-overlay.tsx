@@ -79,6 +79,7 @@ const CSS = `
   --ph-muted:rgba(255,255,255,0.6);
   --ph-red:#ff3b3b;
   --ph-red-dim:#6e1f1f;
+  --ph-green:#2ee56b;
   --ph-hair:rgba(244,246,242,0.12);
 }
 .ph-card{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(40px,4vw,64px) clamp(48px,5vw,110px) clamp(26px,2vw,40px);}
@@ -107,6 +108,38 @@ const CSS = `
 @keyframes ph-drift-slow{0%,100%{transform:translateY(0) scale(1);opacity:.10;}50%{transform:translateY(14px) scale(1.08);opacity:.26;}}
 .ph-eyebrow{font-size:clamp(10.5px,0.8vw,14px);letter-spacing:clamp(2.5px,0.2vw,4px);color:var(--ph-muted);border-top:1px solid var(--ph-hair);border-bottom:1px solid var(--ph-hair);display:inline-block;padding:clamp(5px,0.4vw,8px) 0;margin-bottom:clamp(30px,2.5vw,44px);}
 .ph-eyebrow-red{font-size:clamp(10.5px,0.8vw,14px);letter-spacing:clamp(2.5px,0.2vw,4px);color:var(--ph-red);border-top:1px solid var(--ph-red);border-bottom:1px solid var(--ph-red);display:inline-block;padding:clamp(5px,0.4vw,8px) 0;margin-bottom:clamp(24px,2vw,32px);}
+.ph-eyebrow-green{font-size:clamp(10.5px,0.8vw,14px);letter-spacing:clamp(2.5px,0.2vw,4px);color:var(--ph-green);border-top:1px solid rgba(46,229,107,0.55);border-bottom:1px solid rgba(46,229,107,0.55);display:inline-block;padding:clamp(5px,0.4vw,8px) 0;margin-bottom:clamp(24px,2vw,32px);}
+/* Broken extraction panel — THE PROBLEM right column */
+.ph-break-panel{
+  font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  font-size:clamp(10.5px,0.78vw,13px);
+  line-height:1.7;
+  color:var(--ph-muted);
+  border:1px solid var(--ph-hair);
+  background:rgba(255,59,59,0.04);
+  padding:clamp(14px,1.2vw,22px) clamp(16px,1.4vw,26px);
+  min-width:clamp(240px,24vw,400px);
+}
+.ph-break-panel .bp-title{font-size:clamp(9.5px,0.68vw,11px);letter-spacing:clamp(2px,0.18vw,3.5px);color:var(--ph-red);margin-bottom:clamp(8px,0.8vw,14px);display:flex;align-items:center;gap:8px;}
+.ph-break-panel .bp-dot{width:6px;height:6px;border-radius:50%;background:var(--ph-red);animation:bp-blink 1.1s ease-in-out infinite;}
+@keyframes bp-blink{0%,100%{opacity:1;}50%{opacity:.25;}}
+.ph-break-panel .bp-row{display:flex;justify-content:space-between;gap:18px;border-bottom:1px dashed rgba(255,255,255,0.08);padding:3px 0;}
+.ph-break-panel .bp-row:last-child{border-bottom:none;}
+.ph-break-panel .bp-bad{color:var(--ph-red);}
+/* Bridge line between problem and solution chapters */
+.ph-bridge{
+  position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
+  text-align:center;
+  pointer-events:none;
+}
+.ph-bridge span{
+  font-family:var(--font-poppins),'Poppins',sans-serif;
+  font-weight:700;
+  font-size:clamp(22px,2.6vw,44px);
+  letter-spacing:-0.3px;
+  color:var(--ph-text);
+  text-transform:uppercase;
+}
 .ph-headline-sub{font-family:var(--font-inter),'Inter',sans-serif;font-size:clamp(13px,1vw,17px);line-height:1.7;color:var(--ph-muted);font-weight:400;max-width:clamp(220px,22vw,400px);margin-top:clamp(16px,1.5vw,24px);letter-spacing:0;text-align:justify;}
 .ph-hero-row{display:flex;align-items:flex-end;justify-content:space-between;gap:clamp(30px,3vw,60px);}
 .ph-section{position:absolute;left:0;right:0;top:50%;transform:translateY(calc(-50% + 40px));}
@@ -426,6 +459,8 @@ export default function HeroOverlay() {
   const router = useRouter()
   const revealedRef = useRef(false)
   const [revealed, setRevealed] = useState(false)
+  const bridgeRevealedRef = useRef(false)
+  const [bridgeRevealed, setBridgeRevealed] = useState(false)
   const secondRevealedRef = useRef(false)
   const [secondRevealed, setSecondRevealed] = useState(false)
   const howPhaseRef = useRef<'hidden' | 'show' | 'exit' | 'next' | 'dismiss'>('hidden')
@@ -484,6 +519,16 @@ export default function HeroOverlay() {
           setRevealed(false)
         }
 
+        // Bridge line: fills the gap between problem and solution chapters
+        const shouldShowBridge = progress >= HIDE_AT && progress < SECOND_REVEAL_AT
+        if (shouldShowBridge && !bridgeRevealedRef.current) {
+          bridgeRevealedRef.current = true
+          setBridgeRevealed(true)
+        } else if (!shouldShowBridge && bridgeRevealedRef.current) {
+          bridgeRevealedRef.current = false
+          setBridgeRevealed(false)
+        }
+
         // Second content: shows at SECOND_REVEAL_AT, stays while scrolling down, fades on scroll back up
         const shouldShowSecond = progress >= SECOND_REVEAL_AT && progress < SECOND_HIDE_AT
 
@@ -539,24 +584,24 @@ export default function HeroOverlay() {
   }, [])
 
   const revealCls = () => (revealed ? 'ph-reveal show' : 'ph-reveal')
+  const bridgeRevealCls = () => (bridgeRevealed ? 'ph-reveal show' : 'ph-reveal')
   const secondRevealCls = () => (secondRevealed ? 'ph-reveal show' : 'ph-reveal')
+
+  const scrollToProgress = (p: number) => {
+    const max = document.documentElement.scrollHeight - window.innerHeight
+    window.scrollTo({ top: max * p, behavior: 'smooth' })
+  }
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
     setMonitorActive(false)
   }
 
-  const scrollToAbout = () => {
-    const max = document.documentElement.scrollHeight - window.innerHeight
-    window.scrollTo({ top: max * 0.83, behavior: 'smooth' })
-    setMonitorActive(false)
-  }
-
   const handleNavClick = (label: string) => {
     if (label === 'Home') {
       scrollToTop()
-    } else if (label === 'About us') {
-      scrollToAbout()
+    } else if (label === 'How It Works') {
+      scrollToProgress(0.845)
     } else if (label === 'History') {
       window.location.href = '/monitors'
     } else if (label === 'Observatory') {
@@ -604,9 +649,9 @@ export default function HeroOverlay() {
           </div>
           <nav className="ph-nav">
             <span onClick={() => handleNavClick('Home')}>Home</span>
-            <span onClick={() => handleNavClick('About us')}>About us</span>
+            <span onClick={() => handleNavClick('How It Works')}>How It Works</span>
             <span onClick={() => handleNavClick('Observatory')}>Observatory</span>
-            <span onClick={() => handleNavClick('Resilience Lab')} style={{ color: 'var(--ph-red)' }}>Resilience Lab</span>
+            <span onClick={() => handleNavClick('Resilience Lab')}>Resilience Lab</span>
             <span onClick={() => handleNavClick('History')}>History</span>
           </nav>
           <div className="ph-contact" onClick={() => handleNavClick('Start Monitoring')}>
@@ -645,21 +690,35 @@ export default function HeroOverlay() {
             </div>
 
             <div className={revealCls()} style={{ transitionDelay: '120ms' }}>
-              <div className="ph-hero-row">
-                <div className="ph-headline">The Web<br />Changes.</div>
-                <div className="ph-headline ph-headline-right">
-                  Scrapers<br /><span style={{ color: 'var(--ph-red)' }}>Break.</span>
+              <div className="ph-hero-row" style={{ alignItems: 'flex-start' }}>
+                <div>
+                  <div className="ph-headline">THE WEB<br />CHANGES<br />EVERY DAY.</div>
+                  <div className="ph-headline-sub">
+                    Pages change. Selectors move. Data disappears.
+                  </div>
+                  <div className="ph-cta-row">
+                    <button className="ph-cta" onClick={() => handleNavClick('Monitor')}>
+                      Monitor
+                      <span className="dot">↗</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="ph-break-panel">
+                  <div className="bp-title"><span className="bp-dot" />LIVE EXTRACTION</div>
+                  <div className="bp-row"><span>product_name</span><span>"Samsung Galaxy S25 Ultra"</span></div>
+                  <div className="bp-row"><span>price</span><span className="bp-bad">— NOT FOUND</span></div>
+                  <div className="bp-row"><span>selector</span><span className="bp-bad">.a-price-whole × GONE</span></div>
+                  <div className="bp-row"><span>status</span><span className="bp-bad">UNUSABLE DATA</span></div>
                 </div>
               </div>
             </div>
+          </div>
 
-            <div className={revealCls()} style={{ transitionDelay: '240ms' }}>
-              <div className="ph-cta-row">
-                <button className="ph-cta" onClick={() => handleNavClick('Monitor')}>
-                  Monitor
-                  <span className="dot">↗</span>
-                </button>
-              </div>
+          {/* Bridge — the pivot line between problem and solution */}
+          <div className="ph-bridge">
+            <div className={bridgeRevealCls()}>
+              <span>THIS IS WHERE PULSE COMES IN.</span>
             </div>
           </div>
 
@@ -667,9 +726,9 @@ export default function HeroOverlay() {
           <div className="ph-section">
             <div className={secondRevealCls()} style={{ transitionDelay: '0ms' }}>
               <div className="ph-hero-row" style={{ alignItems: 'flex-start', justifyContent: 'space-between', gap: 'clamp(40px,5vw,80px)' }}>
-                {/* Left side: ABOUT US */}
+                {/* Left side: DETECT */}
                 <div style={{ width: 'clamp(220px,22vw,400px)' }}>
-                  <div className="ph-eyebrow">| &nbsp;PULSE DETECTS&nbsp; |</div>
+                  <div className="ph-eyebrow-green">| &nbsp;PULSE DETECTS&nbsp; |</div>
                   <div className="ph-headline-sm">
                     Set It. Forget It. Get Notified.
                   </div>
@@ -678,9 +737,9 @@ export default function HeroOverlay() {
                   </div>
                 </div>
 
-                {/* Right side: SELF HEALING */}
+                {/* Right side: HEAL (green = recovery, not alarm) */}
                 <div style={{ width: 'clamp(220px,22vw,400px)' }}>
-                  <div className="ph-eyebrow-red">| &nbsp;BRIGHT DATA HEALS&nbsp; |</div>
+                  <div className="ph-eyebrow-green">| &nbsp;BRIGHT DATA HEALS&nbsp; |</div>
                   <div className="ph-headline-sm">
                     When a Scraper Dies, PULSE Rebuilds It
                   </div>
@@ -781,7 +840,7 @@ export default function HeroOverlay() {
               grayscale={false}
             />
           </div>
-          <span className="ph-how-next-text" style={{ opacity: textOpacity, transform: `translateY(${(1 - textOpacity) * 18}px)` }}>TRUSTED DATA</span>
+          <span className="ph-how-next-text" style={{ opacity: textOpacity, transform: `translateY(${(1 - textOpacity) * 18}px)` }}>DATA YOU CAN TRUST.</span>
         </div>
       </div>
     </div>
