@@ -8,7 +8,8 @@ import { PriceDisplay } from '@/components/pulse/price-display'
 import { PriceChart } from '@/components/pulse/price-chart'
 import { CalendarView } from '@/components/pulse/calendar-view'
 import { AlertForm } from '@/components/pulse/alert-form'
-import { Activity, ArrowLeft, RefreshCw, Loader2, ChevronDown, ChevronUp, History, Zap, Shield, ExternalLink, Clock, Tag, TrendingDown, TrendingUp, Minus } from 'lucide-react'
+import { HealingTimeline } from '@/components/pulse/healing-timeline'
+import { Activity, ArrowLeft, RefreshCw, Loader2, ChevronDown, ChevronUp, History, Zap, Shield, ShieldCheck, Wrench, ExternalLink, Clock, Tag, TrendingDown, TrendingUp, Minus } from 'lucide-react'
 import { cn, timeAgo, formatPrice } from '@/lib/utils'
 
 export default function MonitorDetailPage() {
@@ -81,6 +82,12 @@ export default function MonitorDetailPage() {
   const avgHealth = sources.length ? Math.round(sources.reduce((a: number, s: any) => a + (s.health_score || 0), 0) / sources.length) : 0
   const healthyCount = sources.filter((s: any) => s.status === 'HEALTHY' || s.status === 'RECOVERED').length
 
+  // Trust signals — computed from real data only
+  const healingEvents = sources.flatMap((s: any) => ((s.healing_events || []) as any[]).map((e: any) => ({ ...e, source_name: s.source_name })))
+  const healedRecent7d = healingEvents.filter((e) => e.verification_result === 'VERIFIED' && Date.now() - Date.parse(e.created_at) < 7 * 86400000)
+  const verifiedObs = allObs.filter((o: any) => o.validation_status === 'VERIFIED')
+  const uptimePct = allObs.length ? Math.round((verifiedObs.length / allObs.length) * 100) : null
+
   const currentPrice = history?.summary?.currentPrice ?? null
   const lowestPrice = history?.summary?.lowestPrice ?? null
   const change = currentPrice != null && lowestPrice != null ? currentPrice - lowestPrice : null
@@ -133,6 +140,37 @@ export default function MonitorDetailPage() {
             {runError}
           </div>
         )}
+
+        {/* Trust signals — every value derived from the live database */}
+        <div className="md-trust">
+          <div className={cn('md-trust-item', latestObs?.validation_status === 'VERIFIED' ? 'md-trust-ok' : 'md-trust-warn')}>
+            <ShieldCheck className="md-icon-sm" />
+            {latestObs ? (
+              latestObs.validation_status === 'VERIFIED'
+                ? <>Verified data · last verified {timeAgo(latestObs.observed_at)}</>
+                : <>Latest reading {latestObs.validation_status?.toLowerCase()} · pending verification</>
+            ) : (
+              <>Awaiting first check</>
+            )}
+          </div>
+          <div className={cn('md-trust-item', healedRecent7d.length > 0 ? 'md-trust-heal' : '')}>
+            <Wrench className="md-icon-sm" />
+            {healedRecent7d.length > 0
+              ? <>Auto-healed {healedRecent7d.length}× in last 7 days</>
+              : healingEvents.length > 0
+                ? <>{healingEvents.length} heal event{healingEvents.length === 1 ? '' : 's'} on record</>
+                : <>No breaks detected yet</>}
+          </div>
+          {uptimePct != null && (
+            <div className="md-trust-item">
+              <Activity className="md-icon-sm" />
+              {uptimePct}% of checks passed validation ({allObs.length} total)
+            </div>
+          )}
+          <Link href="/observatory" className="md-trust-link">
+            Full audit trail →
+          </Link>
+        </div>
 
         <div className="md-grid">
           <div className="md-col-main">
@@ -255,6 +293,20 @@ export default function MonitorDetailPage() {
                 )}
               </div>
             )}
+
+            {/* Healing timeline — real events from healing_events table */}
+            <div className="md-panel">
+              <div className="md-panel-head">
+                <div className="md-panel-title">
+                  <span className="md-panel-dot" />
+                  Self-Healing Timeline
+                </div>
+                {healingEvents.length > 0 && (
+                  <span className="md-heal-count">{healingEvents.length} event{healingEvents.length === 1 ? '' : 's'}</span>
+                )}
+              </div>
+              <HealingTimeline events={healingEvents} />
+            </div>
 
             {/* Sources & Actions */}
             <div className="md-panel">
@@ -605,6 +657,34 @@ const CSS = `
   margin:0;
 }
 .md-sources{display:flex;flex-direction:column;gap:clamp(12px,1.2vw,16px);padding:clamp(16px,1.8vw,26px);}
+.md-trust{
+  display:flex;align-items:center;gap:clamp(8px,0.9vw,14px);flex-wrap:wrap;
+  margin-bottom:clamp(16px,1.6vw,24px);
+}
+.md-trust-item{
+  display:inline-flex;align-items:center;gap:7px;
+  font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  font-size:clamp(10.5px,0.78vw,12px);letter-spacing:.4px;
+  color:rgba(255,255,255,0.62);
+  background:rgba(255,255,255,0.04);
+  border:1px solid rgba(255,255,255,0.1);
+  border-radius:999px;padding:7px 14px;
+}
+.md-trust-ok{color:#7dd3a8;border-color:rgba(125,211,168,0.35);background:rgba(125,211,168,0.07);}
+.md-trust-warn{color:#ffb84d;border-color:rgba(255,184,77,0.35);background:rgba(255,184,77,0.07);}
+.md-trust-heal{color:#ff6b6b;border-color:rgba(255,59,59,0.4);background:rgba(255,59,59,0.08);}
+.md-trust-link{
+  font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  font-size:clamp(10.5px,0.78vw,12px);letter-spacing:.4px;
+  color:#ff3b3b;text-decoration:none;margin-left:auto;
+  transition:opacity .25s;
+}
+.md-trust-link:hover{opacity:.7;}
+.md-heal-count{
+  font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:10.5px;letter-spacing:1px;
+  color:#ff6b6b;background:rgba(255,59,59,0.08);border:1px solid rgba(255,59,59,0.3);
+  border-radius:999px;padding:3px 10px;
+}
 .md-source{
   display:flex;
   align-items:flex-start;
