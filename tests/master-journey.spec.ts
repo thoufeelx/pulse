@@ -48,8 +48,8 @@ test.describe('Master judge journey', () => {
   test('resilience lab page renders three-panel layout', async ({ page }) => {
     await page.goto('/lab')
     await expect(page.locator('.lab-title')).toContainText('Break It')
-    await expect(page.locator('.panel-tag').nth(0)).toHaveText('PRODUCTION PIPELINE CONTRACT')
-    await expect(page.locator('.panel-tag').nth(1)).toHaveText('MUTATION EDITOR')
+    await expect(page.locator('.panel-tag').nth(0)).toHaveText('PRODUCTION COLLECTOR')
+    await expect(page.locator('.panel-tag').nth(1)).toHaveText('TEST MUTATION')
     await expect(page.locator('.panel-tag').nth(2)).toHaveText('EXECUTION TRACE')
     await expect(page.locator('.seg button', { hasText: 'AMAZON' })).toBeVisible()
   })

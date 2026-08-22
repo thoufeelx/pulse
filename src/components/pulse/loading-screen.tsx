@@ -38,6 +38,7 @@ export default function LoadingScreen() {
 
   return (
     <div
+      data-testid="loading-screen"
       style={{
         position: 'fixed',
         inset: 0,
