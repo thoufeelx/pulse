@@ -48,7 +48,9 @@ const STATUS_COLOR: Record<string, string> = {
 }
 
 const CSS = `
-.obs-root{min-height:100vh;background:#050607;color:#fff;font-family:var(--font-inter),'Inter',sans-serif;padding:clamp(20px,2vw,40px) clamp(24px,4vw,72px);}
+.obs-root{min-height:100vh;background:#050607;color:#fff;font-family:var(--font-inter),'Inter',sans-serif;padding:clamp(20px,2vw,40px) clamp(24px,4vw,72px);position:relative;}
+.obs-bg{position:fixed;inset:0;background:url('/last.jpeg') center/cover no-repeat;opacity:.10;pointer-events:none;z-index:0;}
+.obs-root>*{position:relative;z-index:1;}
 .obs-top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:clamp(18px,2vw,30px);flex-wrap:wrap;}
 .obs-brand{display:flex;align-items:center;gap:10px;cursor:pointer;font-family:var(--font-poppins),'Poppins',sans-serif;font-weight:700;font-size:18px;}
 .obs-brand .mark{width:26px;height:26px;border:1.5px solid #fff;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;}
@@ -118,6 +120,7 @@ export default function ObservatoryPage() {
 
   return (
     <div className="obs-root">
+      <div className="obs-bg" />
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <div className="obs-top">
         <div className="obs-brand" onClick={() => (window.location.href = '/')}>
