@@ -109,6 +109,9 @@ const CSS = `
 .ph-eyebrow{font-size:clamp(10.5px,0.8vw,14px);letter-spacing:clamp(2.5px,0.2vw,4px);color:var(--ph-muted);border-top:1px solid var(--ph-hair);border-bottom:1px solid var(--ph-hair);display:inline-block;padding:clamp(5px,0.4vw,8px) 0;margin-bottom:clamp(30px,2.5vw,44px);}
 .ph-eyebrow-red{font-size:clamp(10.5px,0.8vw,14px);letter-spacing:clamp(2.5px,0.2vw,4px);color:var(--ph-red);border-top:1px solid var(--ph-red);border-bottom:1px solid var(--ph-red);display:inline-block;padding:clamp(5px,0.4vw,8px) 0;margin-bottom:clamp(24px,2vw,32px);}
 .ph-eyebrow-green{font-size:clamp(10.5px,0.8vw,14px);letter-spacing:clamp(2.5px,0.2vw,4px);color:var(--ph-green);border-top:1px solid rgba(46,229,107,0.55);border-bottom:1px solid rgba(46,229,107,0.55);display:inline-block;padding:clamp(5px,0.4vw,8px) 0;margin-bottom:clamp(24px,2vw,32px);}
+.ph-verify{margin-top:clamp(36px,6vh,72px);text-align:center;}
+.ph-verify .ph-eyebrow-green{margin-bottom:0;}
+.ph-verify-checks{display:flex;justify-content:center;flex-wrap:wrap;gap:clamp(18px,2.5vw,40px);margin-top:16px;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:12px;letter-spacing:.22em;color:rgba(125,211,168,.85);}
 /* Broken extraction panel — THE PROBLEM right column */
 .ph-break-panel{
   font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
@@ -280,6 +283,14 @@ const CSS = `
   pointer-events:none;
 }
 .ph-how-next-wall{position:absolute; inset:0;}
+.ph-how-next-stack{
+  position:relative;
+  z-index:1;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+}
 .ph-how-next-text{
   position:relative;
   z-index:1;
@@ -289,6 +300,15 @@ const CSS = `
   text-transform:uppercase;
   color:#fff;
   text-shadow:0 0 40px rgba(0,0,0,0.9);
+}
+.ph-how-next-sub{
+  display:block;
+  margin-top:14px;
+  font-family:var(--font-inter),'Inter',sans-serif;
+  font-size:clamp(11px,0.95vw,16px);
+  letter-spacing:.3em;
+  text-transform:uppercase;
+  color:rgba(255,255,255,.58);
 }
 @media (max-width:720px){
   .ph-how-inner{flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:32px; overflow-y:auto;}
@@ -587,11 +607,6 @@ export default function HeroOverlay() {
   const bridgeRevealCls = () => (bridgeRevealed ? 'ph-reveal show' : 'ph-reveal')
   const secondRevealCls = () => (secondRevealed ? 'ph-reveal show' : 'ph-reveal')
 
-  const scrollToProgress = (p: number) => {
-    const max = document.documentElement.scrollHeight - window.innerHeight
-    window.scrollTo({ top: max * p, behavior: 'smooth' })
-  }
-
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
     setMonitorActive(false)
@@ -601,14 +616,14 @@ export default function HeroOverlay() {
     if (label === 'Home') {
       scrollToTop()
     } else if (label === 'How It Works') {
-      scrollToProgress(0.845)
-    } else if (label === 'History') {
+      window.location.href = '/how-it-works'
+    } else if (label === 'Monitors' || label === 'History') {
       window.location.href = '/monitors'
     } else if (label === 'Observatory') {
       window.location.href = '/observatory'
     } else if (label === 'Resilience Lab') {
       window.location.href = '/lab'
-    } else if (label === 'Start Monitoring') {
+    } else if (label === 'Monitor' || label === 'Start Monitoring') {
       const max = document.documentElement.scrollHeight - window.innerHeight
       window.scrollTo({ top: max, behavior: 'smooth' })
     }
@@ -650,9 +665,9 @@ export default function HeroOverlay() {
           <nav className="ph-nav">
             <span onClick={() => handleNavClick('Home')}>Home</span>
             <span onClick={() => handleNavClick('How It Works')}>How It Works</span>
-            <span onClick={() => handleNavClick('Observatory')}>Observatory</span>
+            <span onClick={() => handleNavClick('Monitors')}>Monitors</span>
             <span onClick={() => handleNavClick('Resilience Lab')}>Resilience Lab</span>
-            <span onClick={() => handleNavClick('History')}>History</span>
+            <span onClick={() => handleNavClick('Observatory')}>Observatory</span>
           </nav>
           <div className="ph-contact" onClick={() => handleNavClick('Start Monitoring')}>
             Start Monitoring
@@ -744,8 +759,20 @@ export default function HeroOverlay() {
                     When a Scraper Dies, PULSE Rebuilds It
                   </div>
                   <div className="ph-headline-sub">
-                    The moment extraction breaks, PULSE triggers Bright Data's healing workflow — the collector repairs itself, re-runs the page, and re-validates the data on its own. You just watch the recovery happen live.
+                     The moment extraction breaks, PULSE triggers Bright Data's healing workflow — the collector repairs itself, re-runs the page, and re-validates the data on its own. You just watch the recovery happen live.
                   </div>
+                </div>
+              </div>
+            </div>
+
+            <div className={secondRevealCls()} style={{ transitionDelay: '240ms' }}>
+              <div className="ph-verify">
+                <div className="ph-eyebrow-green">| &nbsp;PULSE VERIFIES&nbsp; |</div>
+                <div className="ph-verify-checks">
+                  <span>schema ✓</span>
+                  <span>currency ✓</span>
+                  <span>availability ✓</span>
+                  <span>anomaly ✓</span>
                 </div>
               </div>
             </div>
@@ -840,7 +867,10 @@ export default function HeroOverlay() {
               grayscale={false}
             />
           </div>
-          <span className="ph-how-next-text" style={{ opacity: textOpacity, transform: `translateY(${(1 - textOpacity) * 18}px)` }}>DATA YOU CAN TRUST.</span>
+          <div className="ph-how-next-stack" style={{ opacity: textOpacity, transform: `translateY(${(1 - textOpacity) * 18}px)` }}>
+            <span className="ph-how-next-text">DATA YOU CAN TRUST.</span>
+            <span className="ph-how-next-sub">Even when the web changes.</span>
+          </div>
         </div>
       </div>
     </div>
