@@ -71,8 +71,8 @@ const CSS = `
 .hiw-eyebrow{font-size:clamp(10px,0.75vw,13px);letter-spacing:.35em;color:var(--hiw-green,#2ee56b);border-top:1px solid rgba(46,229,107,.4);border-bottom:1px solid rgba(46,229,107,.4);display:inline-block;padding:6px 0;margin-bottom:28px;}
 .hiw-title{font-family:var(--font-poppins),'Poppins',sans-serif;font-weight:700;font-size:clamp(40px,5.5vw,96px);line-height:1;letter-spacing:-1px;text-transform:uppercase;}
 .hiw-sub{font-family:var(--font-inter),'Inter',sans-serif;color:rgba(255,255,255,.62);font-size:clamp(14px,1.05vw,18px);max-width:52ch;line-height:1.7;margin-top:22px;}
-.hiw-steps{display:flex;flex-direction:column;gap:clamp(90px,16vh,180px);}
-.hiw-step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,4vw,72px);align-items:start;scroll-margin-top:20vh;}
+.hiw-steps{display:flex;flex-direction:column;gap:0;}
+.hiw-step{min-height:82vh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,4vw,72px);align-content:center;scroll-margin-top:12vh;}
 .hiw-num{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:12px;letter-spacing:.3em;color:var(--hiw-green,#2ee56b);}
 .hiw-step-title{font-family:var(--font-poppins),'Poppins',sans-serif;font-weight:700;font-size:clamp(34px,4vw,68px);line-height:1;text-transform:uppercase;margin:10px 0 14px;}
 .hiw-lead{font-family:var(--font-inter),'Inter',sans-serif;font-size:clamp(15px,1.15vw,19px);color:#fff;line-height:1.5;}
@@ -165,6 +165,11 @@ export default function HowItWorksContent() {
   const [active, setActive] = useState(STEPS[0].id)
   const observedRef = useRef<HTMLDivElement>(null)
 
+  const scrollToStep = (e: React.MouseEvent<HTMLAnchorElement>, id: string) => {
+    e.preventDefault()
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) => {
@@ -185,7 +190,7 @@ export default function HowItWorksContent() {
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <nav className="hiw-nav" aria-label="Step navigator">
         {STEPS.map((s) => (
-          <a key={s.id} href={`#${s.id}`} className={active === s.id ? 'on' : ''}>
+          <a key={s.id} href={`#${s.id}`} onClick={(e) => scrollToStep(e, s.id)} className={active === s.id ? 'on' : ''}>
             <span className="bar" />
             {s.num} {s.title}
           </a>
