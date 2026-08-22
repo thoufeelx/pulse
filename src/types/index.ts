@@ -138,6 +138,10 @@ export interface Alert {
   currency: string
   status: 'ACTIVE' | 'TRIGGERED' | 'DISABLED'
   triggered_at: string | null
+  type?: 'PRICE_DROP' | 'PRICE_INCREASE' | 'BACK_IN_STOCK' | 'OUT_OF_STOCK' | string | null
+  webhook_url?: string | null
+  variant?: string | null
+  color?: string | null
   created_at: string
   updated_at: string
 }

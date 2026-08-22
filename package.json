@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "jest",
+    "test": "playwright test",
     "monitor:run": "tsx scripts/run-monitor.ts",
     "monitor:worker": "tsx scripts/scheduler.ts",
     "gate": "tsx scripts/production-gate.ts"

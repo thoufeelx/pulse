@@ -1,7 +1,6 @@
 #!/usr/bin/env tsx
 import { execSync } from 'child_process'
-import { existsSync, readFileSync, rmSync } from 'fs'
-import { glob } from 'glob'
+import { existsSync, readFileSync, readdirSync, rmSync } from 'fs'
 
 const REQUIRED_ENV = [
   'NEXT_PUBLIC_SUPABASE_URL',
@@ -33,6 +32,20 @@ function addResult(name: string, pass: boolean, details: string) {
 }
 
 const BINARY_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.woff', '.woff2', '.ttf', '.eot', '.mp4', '.webm', '.zip', '.tsbuildinfo']
+
+const IGNORE_DIRS = new Set(['node_modules', '.next', 'out', 'build', '.git', 'test-results', 'playwright-report', 'enhanced-ui-webp'])
+
+function walk(dir: string, out: string[] = []): string[] {
+  let entries: import('fs').Dirent[]
+  try { entries = readdirSync(dir, { withFileTypes: true }) } catch { return out }
+  for (const e of entries) {
+    if (IGNORE_DIRS.has(e.name)) continue
+    const p = `${dir}/${e.name}`
+    if (e.isDirectory()) walk(p, out)
+    else out.push(p)
+  }
+  return out
+}
 
 function isBinary(file: string): boolean {
   return BINARY_EXTENSIONS.some((ext) => file.toLowerCase().endsWith(ext))
@@ -79,10 +92,9 @@ async function checkEnvFile() {
 
 async function secretScan() {
   console.log('\n🔍 SECRET SCAN (tracked files)')
-  const files = await glob('**/*', {
-    ignore: ['node_modules/**', '.next/**', 'out/**', 'build/**', '.git/**', '*.log', 'test-results/**', 'playwright-report/**', '*.png', '.env*', 'enhanced-ui-webp/**'],
-    nodir: true,
-  })
+  const files = walk('.').filter((f) =>
+    !f.startsWith('./.env') && !/\.(log|png|jpg|jpeg|webp|gif|ico|woff2?|ttf|eot|mp4|webm|zip|tsbuildinfo)$/i.test(f)
+  )
   let totalFindings = 0
   for (const file of files) {
     if (isBinary(file)) continue
