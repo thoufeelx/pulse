@@ -1,6 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/db/supabase'
 
+interface HealthSourceRow {
+  id: string
+  source_name: string
+  source_type: string
+  status: string
+  health_score: number
+  last_run_at: string | null
+  last_success_at: string | null
+  last_failure_at: string | null
+  last_healed_at: string | null
+  healing_attempts: number
+  scraper_collectors?: { collector_id: string }[]
+  price_observations?: { price: number; currency: string; availability: string; observed_at: string; validation_status: string }[]
+  healing_events?: { status: string; trigger_reason: string; created_at: string; verification_result: string | null }[]
+}
+
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
 
@@ -11,7 +27,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   if (!sources) return NextResponse.json({ monitorId: id, sources: [] })
 
-  const health = sources.map((s: any) => ({
+  const health = (sources as unknown as HealthSourceRow[]).map((s) => ({
     id: s.id, sourceName: s.source_name, sourceType: s.source_type,
     status: s.status, healthScore: s.health_score,
     lastRunAt: s.last_run_at, lastSuccessAt: s.last_success_at,

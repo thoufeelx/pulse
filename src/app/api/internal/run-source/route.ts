@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db/supabase'
 import { runMonitorSource } from '@/lib/monitoring/engine'
 
 export async function POST(request: NextRequest) {

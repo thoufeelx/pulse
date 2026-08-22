@@ -508,7 +508,6 @@ export default function HeroOverlay() {
   const [wallOpacity, setWallOpacity] = useState(0)
   const [textOpacity, setTextOpacity] = useState(0)
   const [titleOpacity, setTitleOpacity] = useState(0)
-  const [monitorActive, setMonitorActive] = useState(false)
   const [isPortraitMobile, setIsPortraitMobile] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
@@ -612,7 +611,6 @@ export default function HeroOverlay() {
         // Wall + text fade tied to scroll position (0.86 -> 0.92 -> 0.97),
         // so there is never a black gap no matter how fast the user scrolls
         const wallT = Math.max(0, Math.min(1, (progress - BOX_EXIT_AT) / (BOX_NEXT_AT - BOX_EXIT_AT)))
-        const textT = Math.max(0, Math.min(1, (progress - BOX_NEXT_AT + 0.012) / 0.024))
         const nextOpacity = phase === 'next' || phase === 'dismiss' ? 1 : wallT
         setWallOpacity((prev) => (Math.abs(prev - nextOpacity) > 0.005 ? nextOpacity : prev))
         const txt = phase === 'next' || phase === 'dismiss' ? 1 : 0
@@ -643,7 +641,6 @@ export default function HeroOverlay() {
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
-    setMonitorActive(false)
   }
 
   const handleNavClick = (label: string) => {
@@ -816,7 +813,7 @@ export default function HeroOverlay() {
 
                 <div className="ph-break-panel">
                   <div className="bp-title"><span className="bp-dot" />LIVE EXTRACTION</div>
-                  <div className="bp-row"><span>product_name</span><span>"xxxx xxxx xxxx"</span></div>
+                  <div className="bp-row"><span>product_name</span><span>&ldquo;xxxx xxxx xxxx&rdquo;</span></div>
                   <div className="bp-row"><span>price</span><span className="bp-bad">— NOT FOUND</span></div>
                   <div className="bp-row"><span>selector</span><span className="bp-bad">.a-price-whole × GONE</span></div>
                   <div className="bp-row"><span>status</span><span className="bp-bad">UNUSABLE DATA</span></div>
@@ -865,7 +862,7 @@ export default function HeroOverlay() {
                     When a Scraper Dies, PULSE Rebuilds It
                   </div>
                   <div className="ph-headline-sub">
-                     The moment extraction breaks, PULSE triggers Bright Data's healing workflow — the collector repairs itself, re-runs the page, and re-validates the data on its own. You just watch the recovery happen live.
+                     The moment extraction breaks, PULSE triggers Bright Data&apos;s healing workflow — the collector repairs itself, re-runs the page, and re-validates the data on its own. You just watch the recovery happen live.
                   </div>
                 </div>
               </div>

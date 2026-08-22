@@ -65,12 +65,10 @@ const statusConfig: Record<string, { icon: React.ReactNode; label: string; badge
 
 export function SourceHealth({
   sourceName,
-  sourceType,
   status,
   healthScore,
   lastRunAt,
   lastSuccessAt,
-  lastFailureAt,
   lastHealedAt,
   healingAttempts,
   lastObservation,

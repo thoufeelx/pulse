@@ -17,7 +17,7 @@ interface CalendarViewProps {
   className?: string
 }
 
-export function CalendarView({ data, currency = 'INR', className }: CalendarViewProps) {
+export function CalendarView({ data, className }: CalendarViewProps) {
   const [currentMonth, setCurrentMonth] = useState(new Date())
 
   const year = currentMonth.getFullYear()

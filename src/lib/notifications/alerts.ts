@@ -1,5 +1,19 @@
 import { Resend } from 'resend'
 import { supabase } from '@/lib/db/supabase'
+import type { PriceObservation } from '@/types'
+
+interface WebhookPayload {
+  alert_type: string | null
+  product: string
+  variant: string
+  current_price: number
+  target_price: number | null
+  currency: string
+  availability: string
+  source: string
+  url: string
+  timestamp: string
+}
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY
 const RESEND_FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'PULSE <alerts@pulse.example.com>'
@@ -62,7 +76,7 @@ async function sendPriceAlertEmail(email: string, data: AlertEmailData): Promise
   }
 }
 
-async function sendWebhook(webhookUrl: string, payload: any): Promise<{ success: boolean; error?: string }> {
+async function sendWebhook(webhookUrl: string, payload: WebhookPayload): Promise<{ success: boolean; error?: string }> {
   try {
     const res = await fetch(webhookUrl, {
       method: 'POST',
@@ -76,7 +90,7 @@ async function sendWebhook(webhookUrl: string, payload: any): Promise<{ success:
   }
 }
 
-export async function checkAndTriggerAlerts(observation: any): Promise<void> {
+export async function checkAndTriggerAlerts(observation: PriceObservation): Promise<void> {
   if (observation.validation_status !== 'VERIFIED') return
 
   const { data: alerts } = await supabase
@@ -119,9 +133,13 @@ export async function checkAndTriggerAlerts(observation: any): Promise<void> {
       .eq('id', observation.monitor_id)
       .single()
 
-    const productName = (monitor as any)?.products?.name || 'Product'
-    const variant = (monitor as any)?.product_variants?.storage
-    const color = (monitor as any)?.product_variants?.color
+    const monitorRow = monitor as unknown as {
+      products?: { name?: string }
+      product_variants?: { storage?: string; color?: string }
+    } | null
+    const productName = monitorRow?.products?.name || 'Product'
+    const variant = monitorRow?.product_variants?.storage
+    const color = monitorRow?.product_variants?.color
 
     const emailPayload: AlertEmailData = {
       productName, variant, color,
@@ -133,17 +151,17 @@ export async function checkAndTriggerAlerts(observation: any): Promise<void> {
 
     const emailResult = await sendPriceAlertEmail(alert.email, emailPayload)
     const webhookResult = alert.webhook_url ? await sendWebhook(alert.webhook_url, {
-      alert_type: alert.type,
+      alert_type: alert.type ?? null,
       product: productName,
       variant: variantParts,
       current_price: observation.price,
-      target_price: alert.target_price,
+      target_price: alert.target_price ?? null,
       currency: observation.currency,
       availability: observation.availability,
       source: observation.source,
       url: observation.product_url,
       timestamp: observation.observed_at,
-    }) : { success: true }
+    }) : { success: true as const }
 
     const emailOk = emailResult.success
     const webhookOk = webhookResult.success

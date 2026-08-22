@@ -77,7 +77,7 @@ export class AmazonAdapter implements SourceAdapter {
     return `https://www.${domain}/s?k=${query}`
   }
 
-  buildScraperDescription(product: { name: string; variant?: string; color?: string; sku?: string }, country: string): string {
+  buildScraperDescription(product: { name: string; variant?: string; color?: string; sku?: string }, _country: string): string {
     return `Extract product name, price with currency, availability status, image URL, and product URL for each ${product.name} listing in the search results`
   }
 
@@ -106,12 +106,12 @@ export class FlipkartAdapter implements SourceAdapter {
   readonly sourceType = 'FLIPKART' as const
   readonly sourceName = 'Flipkart'
 
-  buildTargetUrl(product: { name: string; variant?: string; color?: string; sku?: string }, country: string): string {
+  buildTargetUrl(product: { name: string; variant?: string; color?: string; sku?: string }, _country: string): string {
     const query = encodeURIComponent(`${product.name} ${product.variant || ''} ${product.color || ''}`.trim())
     return `https://www.flipkart.com/search?q=${query}`
   }
 
-  buildScraperDescription(product: { name: string; variant?: string; color?: string; sku?: string }, country: string): string {
+  buildScraperDescription(product: { name: string; variant?: string; color?: string; sku?: string }, _country: string): string {
     return `Extract product name, price with currency, availability status, image URL, and product URL for each ${product.name} listing in the search results`
   }
 
@@ -138,11 +138,11 @@ export class GenericWebAdapter implements SourceAdapter {
   readonly sourceType = 'WEB' as const
   readonly sourceName = 'Web'
 
-  buildTargetUrl(product: { name: string; variant?: string; color?: string; sku?: string }, country: string): string {
+  buildTargetUrl(product: { name: string; variant?: string; color?: string; sku?: string }, _country: string): string {
     return product.sku || ''
   }
 
-  buildScraperDescription(product: { name: string; variant?: string; color?: string; sku?: string }, country: string): string {
+  buildScraperDescription(_product: { name: string; variant?: string; color?: string; sku?: string }, _country: string): string {
     return `Extract the product name, price with currency, availability, image URL, and product URL from the given product page`
   }
 

@@ -6,7 +6,7 @@ import { checkAndTriggerAlerts } from '@/lib/notifications/alerts'
 import { runScraper } from '@/lib/brightdata/client'
 import { scrapeProductDetails } from '@/lib/brightdata/details'
 import { searchOfferPrice } from '@/lib/brightdata/google-search'
-import type { MonitorRunResult } from '@/types'
+import type { MonitorRunResult, PriceObservation } from '@/types'
 
 export async function runMonitorSource(monitorSourceId: string): Promise<MonitorRunResult> {
   const startTime = Date.now()
@@ -95,7 +95,7 @@ export async function runMonitorSource(monitorSourceId: string): Promise<Monitor
 
       await supabase.from('scrape_runs').update({
         status: 'failed', completed_at: new Date().toISOString(), duration_ms: Date.now() - startTime,
-        validation_status: 'FAILED', error_message: validationResult.errors.join('; '), raw_response: rawData[0] as any,
+        validation_status: 'FAILED', error_message: validationResult.errors.join('; '), raw_response: rawData[0] as Record<string, unknown>,
       }).eq('id', scrapeRun.id)
 
       const healingResult = await checkAndHealIfNeeded(monitorSourceId, collector.collector_id, validationResult)
@@ -118,7 +118,7 @@ export async function runMonitorSource(monitorSourceId: string): Promise<Monitor
 
     await supabase.from('scrape_runs').update({
       status: 'completed', completed_at: new Date().toISOString(), duration_ms: Date.now() - startTime,
-      items_found: rawData.length, validation_status: validationResult.status, raw_response: rawData[0] as any,
+      items_found: rawData.length, validation_status: validationResult.status, raw_response: rawData[0] as Record<string, unknown>,
     }).eq('id', scrapeRun.id)
 
     await supabase.from('monitor_sources').update({
@@ -136,7 +136,7 @@ export async function runMonitorSource(monitorSourceId: string): Promise<Monitor
     console.log(`[PULSE] Current price: ${formatPrice(validationResult.normalizedData.price, validationResult.normalizedData.currency)}`)
     console.log(`[PULSE] Monitor continuing`)
 
-    return { success: true, observations: [savedObs as any], errors: [], healingTriggered: false }
+    return { success: true, observations: [savedObs as PriceObservation], errors: [], healingTriggered: false }
   } catch (error) {
     const msg = error instanceof Error ? error.message : 'Unknown error'
     console.log(`[PULSE] Scrape failed: ${msg}`)
@@ -160,9 +160,9 @@ export async function runAllActiveMonitors(): Promise<void> {
   if (!monitors) return
 
   for (const monitor of monitors) {
-    const sources = (monitor as any).sources || []
+    const sources = (monitor as { sources?: { id: string; scraper_collectors?: { collector_id: string }[] }[] }).sources || []
     for (const source of sources) {
-      if (source.scraper_collectors?.length > 0) {
+      if ((source.scraper_collectors?.length ?? 0) > 0) {
         try { await runMonitorSource(source.id) }
         catch (error) { console.error(`[PULSE] Error running source ${source.id}:`, error) }
       }

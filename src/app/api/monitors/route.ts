@@ -8,10 +8,32 @@ import { resolveProductUrl } from '@/lib/brightdata/google-search'
 import { scrapeProductDetails } from '@/lib/brightdata/details'
 import { buildRetailerSearchUrl, classifyRetailer } from '@/lib/retailers'
 import { validateAndNormalizeObservation, getPreviousObservation } from '@/lib/validation/engine'
+import type { SourceType } from '@/types'
+
+interface MonitorRow {
+  id: string
+  name: string | null
+  monitor_sources?: SourceRow[]
+}
+
+interface SourceRow {
+  id: string
+  source_name: string
+  target_url: string
+  source_type: string
+  price_observations?: Record<string, unknown>[]
+}
+
+interface ProductRow {
+  id: string
+  name: string
+  image_url: string | null
+  [key: string]: unknown
+}
 
 async function persistValidatedObservation(
   raw: Record<string, unknown>,
-  ctx: { monitor: any; source: any; productId: string },
+  ctx: { monitor: MonitorRow; source: SourceRow; productId: string },
   opts?: { imageUrl?: string | null }
 ): Promise<boolean> {
   try {
@@ -64,7 +86,7 @@ export async function GET() {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!monitors || monitors.length === 0) return NextResponse.json([])
 
-  const monitorIds = monitors.map((m: any) => m.id)
+  const monitorIds = monitors.map((m: MonitorRow) => m.id)
   const { data: observations } = await supabase
     .from('price_observations')
     .select('*')
@@ -72,13 +94,13 @@ export async function GET() {
     .order('observed_at', { ascending: false })
     .limit(1000)
 
-  const latestBySource = new Map<string, any>()
+  const latestBySource = new Map<string, Record<string, unknown>>()
   for (const obs of observations || []) {
     const key = obs.monitor_source_id
     if (!latestBySource.has(key)) latestBySource.set(key, obs)
   }
 
-  for (const monitor of monitors as any[]) {
+  for (const monitor of monitors as MonitorRow[]) {
     for (const source of monitor.monitor_sources || []) {
       const latest = latestBySource.get(source.id)
       source.price_observations = latest ? [latest] : []
@@ -124,7 +146,7 @@ async function getOrCreateSharedScraper(
   return { collector_id: result.collector_id, isNew: true }
 }
 
-async function seedFirstObservation(monitor: any, source: any, productId: string, price: number, imageUrl?: string) {
+async function seedFirstObservation(monitor: MonitorRow, source: SourceRow, productId: string, price: number, imageUrl?: string) {
   await persistValidatedObservation(
     {
       productName: monitor.name || 'Unknown Product',
@@ -141,19 +163,19 @@ async function seedFirstObservation(monitor: any, source: any, productId: string
   )
 }
 
-async function tryAiScraperFallback(monitor: any, source: any, productId: string) {
+async function tryAiScraperFallback(monitor: MonitorRow, source: SourceRow, productId: string) {
   const collector = await supabase
     .from('scraper_collectors').select('collector_id').eq('monitor_source_id', source.id).single()
   if (collector.data?.collector_id && !String(collector.data.collector_id).startsWith('pending_')) {
     const raw = await runScraper(collector.data.collector_id, source.target_url)
-    const adapter = getSourceAdapter(source.source_type)
+    const adapter = getSourceAdapter(source.source_type as SourceType)
     const obs = adapter.normalizeObservation(raw[0], source.source_name, source.target_url)
     return persistValidatedObservation(obs as unknown as Record<string, unknown>, { monitor, source, productId })
   }
   return false
 }
 
-async function enrichWithDetails(monitor: any, source: any, productId: string, fallbackPrice?: number, fallbackImage?: string) {
+async function enrichWithDetails(monitor: MonitorRow, source: SourceRow, productId: string, fallbackPrice?: number, fallbackImage?: string) {
   try {
     let details
     try {
@@ -221,7 +243,7 @@ export async function POST(request: NextRequest) {
   const body = await request.json()
 
   let productId = body.productId
-  let product: any = null
+  let product: ProductRow | null = null
 
   if (body.product) {
     const { data: existing } = await supabase

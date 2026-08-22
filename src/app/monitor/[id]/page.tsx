@@ -12,13 +12,92 @@ import { HealingTimeline } from '@/components/pulse/healing-timeline'
 import { Activity, ArrowLeft, RefreshCw, Loader2, ChevronDown, ChevronUp, History, Zap, Shield, ShieldCheck, Wrench, ExternalLink, Clock, Tag, TrendingDown, TrendingUp, Minus } from 'lucide-react'
 import { cn, timeAgo, formatPrice } from '@/lib/utils'
 
+interface ObservationRow {
+  observed_at: string
+  validation_status: string
+  price: number
+  currency: string
+  availability: string
+  product_url?: string
+  source?: string
+}
+
+interface HealingRow {
+  id: string
+  trigger_reason: string
+  status: string | null
+  repair_approved: boolean | null
+  verification_result: string | null
+  started_at: string | null
+  completed_at: string | null
+  created_at: string
+}
+
+interface SourceDetail {
+  id: string
+  source_name: string
+  source_type: string
+  target_url?: string
+  status: string
+  health_score: number
+  last_run_at: string | null
+  last_success_at: string | null
+  last_failure_at: string | null
+  last_healed_at: string | null
+  healing_attempts: number
+  price_observations?: ObservationRow[]
+  healing_events?: HealingRow[]
+}
+
+interface ProductDetail {
+  name: string
+  brand?: string | null
+  model?: string | null
+  description?: string | null
+  image_url?: string | null
+  specifications?: Record<string, unknown> | null
+}
+
+interface MonitorDetail {
+  id: string
+  is_active: boolean
+  frequency_minutes: number
+  created_at: string
+  next_run_at?: string | null
+  country: string
+  alerts?: unknown[]
+  products?: ProductDetail
+  product_variants?: { storage?: string | null; color?: string | null } | null
+  monitor_sources?: SourceDetail[]
+}
+
+interface PricePoint {
+  date: string
+  price: number
+  currency: string
+  source: string
+}
+
+interface CalendarEntryLocal {
+  date: string
+  price: number
+  currency: string
+  count: number
+}
+
+interface HistoryData {
+  summary?: { currentPrice?: number; lowestPrice?: number; currency?: string }
+  prices?: PricePoint[]
+  calendar?: CalendarEntryLocal[]
+}
+
 export default function MonitorDetailPage() {
   const router = useRouter()
   const params = useParams()
   const id = params.id as string
 
-  const [monitor, setMonitor] = useState<any>(null)
-  const [history, setHistory] = useState<any>(null)
+  const [monitor, setMonitor] = useState<MonitorDetail | null>(null)
+  const [history, setHistory] = useState<HistoryData | null>(null)
   const [loading, setLoading] = useState(true)
   const [running, setRunning] = useState<string | null>(null)
   const [runError, setRunError] = useState<string | null>(null)
@@ -75,17 +154,17 @@ export default function MonitorDetailPage() {
     </div>
   )
 
-  const sources = monitor.monitor_sources || []
-  const allObs = sources.flatMap((s: any) => s.price_observations || [])
-  const sortedObs = [...allObs].sort((a: any, b: any) => new Date(b.observed_at).getTime() - new Date(a.observed_at).getTime())
+  const sources: SourceDetail[] = monitor.monitor_sources ?? []
+  const allObs: ObservationRow[] = sources.flatMap((s) => s.price_observations || [])
+  const sortedObs = [...allObs].sort((a, b) => new Date(b.observed_at).getTime() - new Date(a.observed_at).getTime())
   const latestObs = sortedObs[0]
-  const avgHealth = sources.length ? Math.round(sources.reduce((a: number, s: any) => a + (s.health_score || 0), 0) / sources.length) : 0
-  const healthyCount = sources.filter((s: any) => s.status === 'HEALTHY' || s.status === 'RECOVERED').length
+  const avgHealth = sources.length ? Math.round(sources.reduce((a, s) => a + (s.health_score || 0), 0) / sources.length) : 0
+  const healthyCount = sources.filter((s) => s.status === 'HEALTHY' || s.status === 'RECOVERED').length
 
   // Trust signals — computed from real data only
-  const healingEvents = sources.flatMap((s: any) => ((s.healing_events || []) as any[]).map((e: any) => ({ ...e, source_name: s.source_name })))
-  const healedRecent7d = healingEvents.filter((e: any) => e.verification_result === 'VERIFIED' && Date.now() - Date.parse(e.created_at) < 7 * 86400000)
-  const verifiedObs = allObs.filter((o: any) => o.validation_status === 'VERIFIED')
+  const healingEvents = sources.flatMap((s) => (s.healing_events || []).map((e) => ({ ...e, source_name: s.source_name })))
+  const healedRecent7d = healingEvents.filter((e) => e.verification_result === 'VERIFIED' && Date.now() - Date.parse(e.created_at) < 7 * 86400000)
+  const verifiedObs = allObs.filter((o) => o.validation_status === 'VERIFIED')
   const uptimePct = allObs.length ? Math.round((verifiedObs.length / allObs.length) * 100) : null
 
   const currentPrice = history?.summary?.currentPrice ?? null
@@ -317,7 +396,7 @@ export default function MonitorDetailPage() {
                 </div>
               </div>
               <div className="md-sources">
-                {sources.map((source: any) => (
+                {sources.map((source) => (
                   <div key={source.id} className="md-source">
                     <SourceHealth sourceName={source.source_name} sourceType={source.source_type} status={source.status} healthScore={source.health_score} lastRunAt={source.last_run_at} lastSuccessAt={source.last_success_at} lastFailureAt={source.last_failure_at} lastHealedAt={source.last_healed_at} healingAttempts={source.healing_attempts} lastObservation={source.price_observations?.[0] ? { price: Number(source.price_observations[0].price), currency: source.price_observations[0].currency, availability: source.price_observations[0].availability, observedAt: source.price_observations[0].observed_at, validationStatus: source.price_observations[0].validation_status } : null} />
                     <button className="md-btn-run" onClick={() => handleRunSource(source.id)} disabled={running === source.id}>

@@ -282,7 +282,7 @@ export default function LabPage() {
           ) : (
             <>
               <div className="code-block">
-                <span className="c-dim">// live configuration · source of truth: Bright Data Scraper Studio{'\n'}</span>
+                <span className="c-dim">{'//'} live configuration · source of truth: Bright Data Scraper Studio{'\n'}</span>
                 <span className="c-key">collector</span>   {session.productionCollectorId}{'\n'}
                 <span className="c-key">target</span>      <span className="c-str">&ldquo;{session.contract.targetUrl.slice(0, 72)}…&rdquo;</span>{'\n'}
                 <span className="c-key">extract</span>     product_name, price(INR), currency,{'\n'}

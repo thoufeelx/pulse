@@ -11,9 +11,9 @@ test.describe('Home page', () => {
     await expect(page.locator('[class*="ph-card"]')).toBeVisible();
   });
 
-  test('should navigate to monitors page via History link', async ({ page }) => {
+  test('should navigate to monitors page via Monitors link', async ({ page }) => {
     await page.goto('/');
-    // Scroll to trigger the History link in the nav
+    // Scroll to trigger the Monitors link in the nav
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.waitForTimeout(1000);
     // Nav is hidden on mobile (< 720px), so skip on mobile viewports
@@ -21,7 +21,7 @@ test.describe('Home page', () => {
     if (viewport && viewport.width < 720) {
       test.skip(true, 'Navigation hidden on mobile viewports');
     }
-    await page.click('span:has-text("History")');
+    await page.click('.ph-nav span:has-text("Monitors")');
     await expect(page).toHaveURL(/.*monitors/);
   });
 
@@ -91,7 +91,7 @@ test.describe('Mobile responsiveness', () => {
     await page.goto('/');
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.waitForTimeout(1000);
-    await page.click('span:has-text("History")');
+    await page.click('.ph-nav span:has-text("Monitors")');
     await expect(page).toHaveURL(/.*monitors/);
   });
 });

@@ -2,9 +2,7 @@ import { supabase } from '@/lib/db/supabase'
 import { healScraper, approveScraper, runScraper } from '@/lib/brightdata/client'
 import { getSourceAdapter } from '@/lib/adapters/sources'
 import { validateAndNormalizeObservation, generateHealingDescription, getPreviousObservation } from '@/lib/validation/engine'
-import type { MonitorSourceStatus, ValidationStatus, ProductObservation } from '@/types'
-
-const HEALING_STATES: MonitorSourceStatus[] = ['HEALTHY','DEGRADED','HEALING','VERIFYING','RECOVERED','FAILED','FAILED_PERMANENTLY']
+import type { MonitorSourceStatus } from '@/types'
 
 interface HealingResult {
   success: boolean
@@ -18,7 +16,7 @@ export async function initiateHealing(
   monitorSourceId: string,
   collectorId: string,
   validationResult: Awaited<ReturnType<typeof validateAndNormalizeObservation>>,
-  rawResponse: unknown
+  _rawResponse: unknown
 ): Promise<HealingResult> {
   const { data: monitorSource } = await supabase
     .from('monitor_sources')

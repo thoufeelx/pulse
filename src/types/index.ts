@@ -177,7 +177,7 @@ export interface ProductObservation {
 
 export interface MonitorRunResult {
   success: boolean
-  observations: any[]
+  observations: PriceObservation[]
   errors: string[]
   healingTriggered: boolean
   healingEventId?: string

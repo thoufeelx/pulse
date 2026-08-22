@@ -45,3 +45,7 @@ test_*.html
 # local screenshots
 /*.png
 
+
+# transient artifacts
+/shots/
+lint-report.txt

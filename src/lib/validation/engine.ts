@@ -1,6 +1,15 @@
 import { supabase } from '@/lib/db/supabase'
 import { validateObservation, ProductObservationInput } from './schemas'
-import type { ValidationStatus, PriceObservation } from '@/types'
+import type { ValidationStatus } from '@/types'
+
+type NormalizedPayload = ProductObservationInput & {
+  monitorId: string
+  monitorSourceId: string
+  productId: string
+  variantId?: string
+  validationStatus: ValidationStatus
+  validationErrors?: string[]
+}
 
 interface ValidationContext {
   monitorId: string
@@ -19,14 +28,7 @@ interface ValidationResult {
   status: ValidationStatus
   errors: string[]
   warnings: string[]
-  normalizedData: ProductObservationInput & {
-    monitorId: string
-    monitorSourceId: string
-    productId: string
-    variantId?: string
-    validationStatus: ValidationStatus
-    validationErrors?: string[]
-  }
+  normalizedData: NormalizedPayload
 }
 
 const MAX_PRICE_CHANGE_RATIO = 2
@@ -42,7 +44,7 @@ export async function validateAndNormalizeObservation(
       status: 'FAILED',
       errors: validation.errors || ['Invalid observation data'],
       warnings: [],
-      normalizedData: {} as any,
+      normalizedData: {} as NormalizedPayload,
     }
   }
 

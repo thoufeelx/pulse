@@ -4,7 +4,7 @@ import { PRODUCTION_COLLECTORS, isProductionCollector } from '@/lib/brightdata/c
 import { getSourceAdapter } from '@/lib/adapters/sources'
 import { expandItems } from '@/lib/adapters/sources'
 import type { SourceAdapter } from '@/lib/adapters/sources'
-import { validateAndNormalizeObservation, getPreviousObservation } from '@/lib/validation/engine'
+import { validateAndNormalizeObservation } from '@/lib/validation/engine'
 import { ProductObservationSchema } from '@/lib/validation/schemas'
 import { initiateHealing } from '@/lib/healing/engine'
 import { applyMutation } from '@/lib/lab/mutations'
@@ -101,7 +101,7 @@ export async function ensureLabInfrastructure(
   }
   const targetUrl = adapter.buildTargetUrl(prodProduct, 'IN')
 
-  let { data: collectorRow } = await supabase
+  const { data: collectorRow } = await supabase
     .from('scraper_collectors')
     .select('*')
     .eq('source', `LAB_${sourceType}`)
