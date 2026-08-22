@@ -219,7 +219,7 @@ export default function LabPage() {
           <span onClick={() => (window.location.href = '/observatory')}>Healing Observatory</span>
           <span onClick={() => (window.location.href = '/monitors')}>History</span>
         </div>
-        <div className="boundary-chip"><span className="lock">🔒</span> PRODUCTION COLLECTOR LOCKED — healing targets isolated clone only</div>
+        <div className="boundary-chip"><span className="lock">🔒</span> TEST ENVIRONMENT — Production collector locked. Mutations affect this test run only.</div>
       </div>
 
       <div className="lab-head">
