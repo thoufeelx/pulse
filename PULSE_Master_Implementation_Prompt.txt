@@ -1,0 +1,2041 @@
+PULSE — MASTER IMPLEMENTATION PROMPT
+CINEMATIC UX + RESILIENCE LAB + HOW IT WORKS + OBSERVABILITY + QA + PRODUCTION READINESS
+
+ROLE
+You are the lead frontend engineer, product designer, motion/scroll engineer, backend integration engineer, resilience engineer, security reviewer, and browser-testing agent for the EXISTING PULSE project.
+
+You are modifying the EXISTING implementation.
+
+DO NOT rebuild the project from scratch.
+DO NOT replace the existing 258-frame cinematic animation.
+DO NOT replace the current visual identity.
+DO NOT change the animation frame sequence, frame dimensions, frame timing, canvas/image positioning, or DOM structure that the animation depends on unless absolutely required.
+
+The objective is to correct the current UI/UX issues, strengthen the cinematic storytelling, improve the How It Works experience, redesign the Resilience Lab around real technical evidence, connect visible states to real backend behavior, and make the complete experience defensible to a skeptical hackathon judge.
+
+Everything must be implemented incrementally and browser-tested.
+
+============================================================
+1. CORE PRODUCT STORY
+============================================================
+
+The final PULSE experience must communicate:
+
+THE WEB CHANGES EVERY DAY.
+        ↓
+DATA BECOMES USELESS.
+        ↓
+THIS IS WHERE PULSE COMES IN.
+        ↓
+PULSE DETECTS.
+        ↓
+BRIGHT DATA HEALS.
+        ↓
+PULSE VERIFIES.
+        ↓
+DATA YOU CAN TRUST.
+
+The product must NOT feel like another generic price tracker.
+
+The underlying story is:
+
+WEB
+↓
+DATA EXTRACTION
+↓
+VALIDATION
+↓
+FAILURE DETECTION
+↓
+SELF-HEALING
+↓
+RE-VALIDATION
+↓
+TRUST
+
+Price monitoring is the easiest way to demonstrate this system, not the entire identity.
+
+The 258-frame cinematic animation gets attention.
+The product demonstrates value.
+The Resilience Lab creates the memorable “holy shit” moment.
+The real healing timeline and validation evidence make the claim credible.
+The engineering, browser testing, security checks, isolation, and production gate make the implementation defensible.
+
+============================================================
+2. ABSOLUTE NON-NEGOTIABLES
+============================================================
+
+DO NOT:
+- rebuild PULSE
+- remove the 258 frames
+- replace the animation
+- change animation timing unnecessarily
+- break the existing scroll-to-frame relationship
+- fabricate collector code
+- fabricate prices
+- fabricate healing events
+- fabricate timestamps
+- fabricate Bright Data responses
+- fake recovery
+- hard-code the demo flow
+- mutate the production collector
+- turn Resilience Lab into another marketplace comparison page
+- keep the About Us button
+- make How It Works skippable
+- use giant misaligned step cards
+- make normal recovery red
+- use red for successful healing
+- introduce unnecessary pages
+- add random features
+- bypass provider restrictions
+- bypass authentication
+- expose credentials
+- make Playwright pass with fake integration responses
+- declare production readiness from frontend booleans
+- create fake agent events
+
+DO:
+- preserve the existing PULSE visual identity
+- preserve the existing 258-frame animation
+- improve hierarchy
+- improve storytelling
+- make the transition into PULSE stronger
+- make How It Works deliberate and scrollable
+- make Resilience Lab technically credible
+- expose the actual collector/configuration
+- allow controlled test mutation
+- execute the real test pipeline
+- show real evidence
+- connect Healing Observatory to real persisted events
+- use the history/final-frame visual background for Resilience Lab and Observatory
+- browser-test every major journey
+- use Playwright
+- test responsive layouts
+- run security and secret checks
+- verify production isolation
+- fix regressions before completion
+- prefer honest failure over fake success
+
+============================================================
+3. IMPLEMENTATION METHOD
+============================================================
+
+Before changing anything:
+1. Inspect the existing application.
+2. Inspect component structure.
+3. Inspect routing.
+4. Inspect styling/theme system.
+5. Inspect the 258-frame animation architecture.
+6. Identify how scroll position maps to frames.
+7. Identify sticky sections and section heights.
+8. Identify search/monitor functionality.
+9. Identify collector/configuration storage.
+10. Identify validation pipeline.
+11. Identify healing pipeline.
+12. Identify Bright Data integration.
+13. Identify Supabase/database operations.
+14. Identify healing events.
+15. Identify credential boundaries.
+16. Identify existing tests.
+17. Create a safe checkpoint before major changes.
+
+If possible:
+git status
+git add .
+git commit -m "checkpoint before PULSE cinematic UX corrections"
+
+Then work incrementally.
+
+For every meaningful change:
+
+INSPECT
+↓
+IMPLEMENT
+↓
+RUN
+↓
+BROWSER TEST
+↓
+ASSERT
+↓
+FIX
+↓
+RETEST
+
+Do not perform a massive rewrite.
+
+If a change damages the animation, stop and fix/revert it before continuing.
+
+============================================================
+4. 258-FRAME ANIMATION PRESERVATION
+============================================================
+
+The 258-frame animation is intentionally retained and is a major part of PULSE identity.
+
+Before modifying scrolling inspect:
+- frame loading
+- frame index calculation
+- scroll-to-frame mapping
+- section height
+- sticky positioning
+- canvas/image dimensions
+- preload behavior
+- IntersectionObserver usage
+- scroll listeners
+- requestAnimationFrame usage
+- layout dependencies
+- animation DOM structure
+
+Do NOT blindly add scroll snapping.
+
+Do NOT change:
+- frame sequence
+- frame timing
+- frame dimensions
+- existing visual composition
+
+Text additions must not push or resize the animation container.
+
+Use overlays or existing layout regions where appropriate.
+
+The existing animation must remain smooth.
+
+============================================================
+5. LANDING CINEMATIC STORY
+============================================================
+
+The landing experience should communicate:
+
+01 — THE WEB CHANGES EVERY DAY.
+
+Pages change.
+Selectors disappear.
+Data becomes useless.
+
+02 — USELESS DATA.
+
+Add a minimal technical extraction visual on the right:
+
+LIVE EXTRACTION
+
+product_name
+Samsung S25 Ultra
+
+price
+—
+
+availability
+UNKNOWN
+
+selector
+NOT FOUND
+
+status
+UNUSABLE DATA
+
+The exact design may differ, but the concept must remain:
+
+WEB CHANGES
+→
+DATA BECOMES USELESS
+
+Do not make this a generic error popup or giant dashboard.
+
+03 — THIS IS WHERE PULSE COMES IN.
+
+Add this as a small, centered cinematic transition.
+
+Requirements:
+- small
+- elegant
+- centered
+- subtle
+- high contrast
+- cinematic
+
+It must NOT:
+- alter frame sequence
+- alter frame timing
+- change animation mechanics
+- push the next section unexpectedly
+- cause layout shifts
+
+04 — PULSE DETECTS.
+
+05 — BRIGHT DATA HEALS.
+
+06 — PULSE VERIFIES.
+
+07 — DATA YOU CAN TRUST.
+
+Supporting copy:
+“Even when the web changes.”
+
+The final statement should feel like the payoff.
+
+============================================================
+6. HEADER CORRECTIONS
+============================================================
+
+Fix Resilience Lab navigation:
+
+DEFAULT:
+Resilience Lab = WHITE
+
+HOVER:
+Resilience Lab = PULSE RED
+
+Do not make it permanently red.
+
+Use a subtle transition.
+
+Preserve header height, typography, spacing, and navigation structure unless a small change is required.
+
+Remove:
+About Us
+
+Replace with:
+How It Works
+
+Suggested navigation:
+
+HOME
+HOW IT WORKS
+MONITORS
+RESILIENCE LAB
+OBSERVATORY
+
+Only include destinations that actually exist.
+
+============================================================
+7. PROBLEM SECTION COPY
+============================================================
+
+Replace:
+THE WEB CHANGES.
+
+with:
+THE WEB CHANGES EVERY DAY.
+
+Suggested supporting copy:
+
+Pages change.
+Selectors move.
+Data disappears.
+
+Keep it short.
+
+============================================================
+8. PROBLEM SECTION RIGHT-SIDE VISUAL
+============================================================
+
+Show compact useless/broken extraction:
+
+LIVE EXTRACTION
+
+product_name
+Samsung S25 Ultra
+
+price
+—
+
+availability
+UNKNOWN
+
+selector
+NOT FOUND
+
+status
+UNUSABLE DATA
+
+Purpose:
+Show visually that changing web pages can make extraction useless.
+
+Avoid giant panels, generic SaaS cards, and excessive red.
+
+Use existing PULSE dark/glass visual language.
+
+============================================================
+9. PULSE DETECTS + BRIGHT DATA HEALS
+============================================================
+
+PULSE DETECTS and BRIGHT DATA HEALS should visually belong together as a recovery progression.
+
+Use the SAME green family for the successful recovery/healing treatment.
+
+PULSE DETECTS
+green technical signal
+
+BRIGHT DATA HEALS
+same green recovery signal
+
+Do not use unrelated green shades.
+Do not turn the entire UI neon green.
+
+Semantic distinction:
+- red = failure, invalid, broken, warning
+- green = healthy, healing success, verified, recovered, valid
+
+A failure can remain a warning/error state. Healing/recovery should not be represented as red.
+
+============================================================
+10. TRUSTED DATA COPY
+============================================================
+
+Do not repeatedly show “TRUSTED DATA”.
+
+Use a progression:
+
+THE WEB CHANGES.
+SCRAPERS BREAK.
+PULSE DETECTS.
+PULSE HEALS.
+PULSE VERIFIES.
+DATA YOU CAN TRUST.
+
+Possible final supporting line:
+“Even when the web changes.”
+
+Do not repeat the exact same slogan in every section.
+
+============================================================
+11. HOW IT WORKS
+============================================================
+
+Remove About Us.
+Add How It Works.
+
+Clicking How It Works must show a real dedicated experience.
+
+Do not make it a tiny modal or empty placeholder.
+
+It should feel like a full PULSE cinematic/product explanation.
+
+The current problem is that fast scrolling can skip the How It Works page/section and sometimes jump to the next page.
+
+Fix the scroll architecture.
+
+The How It Works experience needs enough vertical scroll duration that normal fast scrolling cannot accidentally skip its story.
+
+Do not make it locked or painfully slow.
+
+Suggested flow:
+
+HOW PULSE WORKS
+
+The web changes.
+
+01 — COLLECT
+PULSE collects web data.
+
+02 — VALIDATE
+PULSE checks the extracted data.
+
+03 — DETECT
+PULSE detects broken extraction.
+
+04 — HEAL
+Bright Data repairs the extraction.
+
+05 — RE-RUN
+The collector executes again.
+
+06 — VERIFY
+PULSE validates the repaired output.
+
+07 — TRUST
+Only verified data reaches the user.
+
+Each stage needs deliberate vertical breathing room.
+
+Use appropriate section heights, sticky positioning, and controlled transitions. Use scroll snapping only if it genuinely improves the experience and does not damage existing animation architecture.
+
+Browser-test:
+- normal wheel
+- fast wheel
+- rapid trackpad-like scrolling
+- keyboard scrolling
+- navigation click
+- refresh
+- direct route access
+
+============================================================
+12. HOW IT WORKS — RIGHT-SIDE STEP NAVIGATOR
+============================================================
+
+The existing right-side step section is too large and misaligned.
+
+Replace it with a compact premium technical navigator:
+
+HOW IT WORKS
+
+01  COLLECT
+    Web data enters PULSE
+
+02  VALIDATE
+    Output is checked
+
+03  DETECT
+    Broken extraction identified
+
+04  HEAL
+    Bright Data repairs the collector
+
+05  VERIFY
+    Repaired result is validated
+
+Active step:
+- brighter
+- subtle glow
+- stronger text
+
+Inactive:
+- quieter
+- smaller emphasis
+
+Use:
+- compact spacing
+- thin dividers
+- subtle glow
+- small numbers
+- restrained typography
+- aligned columns
+
+The navigator must not dominate the viewport.
+
+============================================================
+13. HOW IT WORKS — CONTENT
+============================================================
+
+Each step:
+TITLE
+short explanation
+optional technical metadata
+
+Example:
+
+01
+COLLECT
+PULSE extracts structured data from the source.
+
+02
+VALIDATE
+The output is checked against the expected schema.
+
+03
+DETECT
+Missing or invalid fields trigger failure detection.
+
+04
+HEAL
+Bright Data is used to repair the broken extraction.
+
+05
+RE-RUN
+The repaired collector executes again.
+
+06
+VERIFY
+The repaired output is validated.
+
+07
+TRUST
+Only verified data reaches the user.
+
+Keep copy concise.
+
+============================================================
+14. RESILIENCE LAB — PURPOSE
+============================================================
+
+The Resilience Lab must NOT look like another price comparison page.
+
+Do not show large Amazon/Flipkart/Croma marketplace cards.
+
+Focus on:
+
+THE MONITORED PRODUCT
++
+THE REAL COLLECTOR
++
+THE CONTROLLED MUTATION
++
+THE REAL FAILURE
++
+THE REAL HEALING
++
+THE REAL VERIFICATION
+
+============================================================
+15. RESILIENCE LAB + OBSERVATORY BACKGROUND
+============================================================
+
+Use the SAME background visual language as the existing history/price-history page and the final frame background behind the search bar.
+
+Both Resilience Lab and Healing Observatory should feel like part of the same PULSE world.
+
+Preserve:
+- dark aesthetic
+- depth
+- subtle glow
+- glass
+- premium texture
+- readability
+
+Do not create unrelated generic dashboard backgrounds.
+
+============================================================
+16. RESILIENCE LAB — MONITOR CARD
+============================================================
+
+When a product is added for monitoring, show a compact monitor card:
+
+SAMSUNG S25 ULTRA
+
+Current Price
+
+₹49,000
+
+● HEALTHY
+
+Last verified
+12 sec ago
+
+Collector
+amazon_xxxxx
+
+All values must come from the real application.
+
+Do not hard-code demo values.
+
+============================================================
+17. RESILIENCE LAB — REAL PRODUCTION COLLECTOR
+============================================================
+
+Below the monitor card, display the REAL current extraction implementation.
+
+Example only:
+
+PRODUCTION COLLECTOR
+
+price:
+document.querySelector(".price")?.textContent
+
+name:
+document.querySelector(".product-name")?.textContent
+
+availability:
+document.querySelector(".availability")?.textContent
+
+The actual code/configuration must come from the existing PULSE collector/configuration.
+
+If PULSE uses another extraction mechanism, display the real representation.
+
+Production collector must be read-only/locked.
+
+============================================================
+18. RESILIENCE LAB — TEST MUTATION
+============================================================
+
+Clearly distinguish:
+
+PRODUCTION
+
+from:
+
+TEST MUTATION
+
+Example:
+
+PRODUCTION
+price:
+document.querySelector(".price")
+
+TEST MUTATION
+price:
+document.querySelector(".new-price")
+
+Production is read-only.
+Test mutation is editable.
+
+The mutation must correspond to a real supported test mutation.
+
+Do not invent syntax that the backend cannot execute.
+
+============================================================
+19. CONTROLLED VALID VALUE CHANGE
+============================================================
+
+Where supported by the real test environment, allow a controlled valid value mutation.
+
+Example:
+
+CURRENT PRODUCTION
+₹49,000
+
+TEST VALUE
+₹46,000
+
+PULSE must determine whether the changed value remains valid.
+
+Expected conceptual result:
+
+PRICE CHANGE DETECTED
+
+₹49,000
+↓
+₹46,000
+
+Schema       ✓
+Currency     ✓
+Format       ✓
+Plausibility ✓
+
+● HEALTHY
+
+Critical:
+A valid price change is not automatically a scraper failure.
+
+============================================================
+20. REAL FAILURE MUTATION
+============================================================
+
+Allow a controlled mutation that genuinely causes extraction failure.
+
+Example:
+
+PRODUCTION:
+price:
+document.querySelector(".price")
+
+TEST:
+price:
+document.querySelector(".new.price")
+
+If the actual test environment cannot find that target:
+
+price = null
+
+Then the REAL validation pipeline must execute.
+
+Expected:
+
+VALIDATION FAILED
+
+field:
+price
+
+expected:
+number
+
+received:
+null
+
+HEALING REQUIRED
+
+Do not merely change frontend state.
+
+============================================================
+21. RUN RESILIENCE TEST
+============================================================
+
+Place the primary action below the editable test area:
+
+RUN RESILIENCE TEST
+
+Optional supporting text:
+Run isolated mutation
+
+or:
+Test against production baseline
+
+The button must invoke the actual backend flow.
+
+============================================================
+22. REAL RESILIENCE EXECUTION
+============================================================
+
+Required conceptual flow:
+
+TEST MUTATION
+↓
+REAL COLLECTOR EXECUTION
+↓
+REAL OUTPUT
+↓
+REAL VALIDATION
+↓
+VALID / INVALID
+
+If invalid:
+
+HEALING
+↓
+BRIGHT DATA
+↓
+REPAIR
+↓
+RE-RUN
+↓
+VALIDATION
+↓
+RECOVERED
+
+Do NOT use fake timers or hard-coded status transitions.
+
+The UI must react to real backend state/events.
+
+============================================================
+23. HEALING RESULT
+============================================================
+
+After real healing succeeds, show actual repaired extraction/collector information if available.
+
+Example:
+
+HEALED COLLECTOR
+
+price:
+document.querySelector(".price")
+
+LIVE RESULT
+
+price:
+₹49,000
+
+Validation:
+✓ schema
+✓ currency
+✓ availability
+✓ anomaly
+
+Final:
+● RECOVERED
+
+Only display actual system results.
+
+============================================================
+24. CODE DIFF
+============================================================
+
+If the backend provides actual mutation/repair information, display it.
+
+Example:
+
+CONTROLLED MUTATION
+
+- document.querySelector(".price")
++ document.querySelector(".new.price")
+
+HEALED
+
+- document.querySelector(".new.price")
++ document.querySelector(".price")
+
+Only show this if the real healing system generated/applied the change.
+
+NEVER fabricate a repair diff.
+
+============================================================
+25. RESILIENCE LAB — RIGHT-SIDE EXECUTION TRACE
+============================================================
+
+Use a compact technical trace instead of marketplace cards:
+
+LIVE EXECUTION
+
+19:42:17
+TEST STARTED
+
+19:42:18
+EXTRACTION
+
+price = null
+
+19:42:18
+VALIDATION FAILED
+
+required field:
+price
+
+19:42:19
+HEALING REQUESTED
+
+Bright Data
+
+19:42:22
+REPAIR APPROVED
+
+19:42:23
+COLLECTOR RE-RUN
+
+19:42:24
+VALIDATION PASSED
+
+19:42:24
+RECOVERED
+
+Timestamps/events must come from the real system.
+
+Keep it compact.
+
+============================================================
+26. RESILIENCE LAB — FINAL RESULT
+============================================================
+
+Final result:
+
+RECOVERED
+
+Samsung S25 Ultra
+
+₹49,000
+
+Collector healthy
+
+Validation passed
+
+Production baseline untouched
+
+Test mutation isolated
+
+Only show RECOVERED after actual successful recovery.
+
+============================================================
+27. TEST ENVIRONMENT SAFETY
+============================================================
+
+Add a subtle indicator:
+
+TEST ENVIRONMENT
+
+Production collector locked.
+Mutations affect this test run only.
+
+Do not make it a huge warning banner.
+
+============================================================
+28. REFRESH BEHAVIOR
+============================================================
+
+On Resilience Lab refresh:
+
+Reset ONLY the test session.
+
+Return to clean production-baseline state.
+
+Production collector:
+HEALTHY
+
+No active mutation.
+
+Do not reset:
+- production data
+- monitor history
+- persisted healing events
+- production versions
+- production collector configuration
+
+============================================================
+29. HEALING OBSERVATORY
+============================================================
+
+Focus on real healing events.
+
+Example:
+
+HEALING OBSERVATORY
+
+CURRENT HEALTH
+
+Amazon
+● HEALTHY
+
+RECENT EVENTS
+
+VALIDATION FAILED
+price missing
+
+HEAL REQUESTED
+Bright Data
+
+REPAIR APPROVED
+
+RE-RUN COMPLETE
+
+VALIDATION PASSED
+
+RECOVERED
+
+All events must come from actual backend/persisted events.
+
+Do not fabricate event history.
+
+============================================================
+30. NAVIGATION
+============================================================
+
+Suggested:
+
+HOME
+HOW IT WORKS
+MONITORS
+RESILIENCE LAB
+OBSERVATORY
+
+Only include real destinations.
+
+============================================================
+31. PAGE TRANSITION / FAST SCROLL
+============================================================
+
+Desired flow:
+
+SECTION A
+↓
+TRANSITION
+↓
+HOW IT WORKS
+↓
+STEP 1
+↓
+STEP 2
+↓
+STEP 3
+↓
+STEP 4
+↓
+STEP 5
+↓
+STEP 6
+↓
+STEP 7
+↓
+TRANSITION
+↓
+NEXT SECTION
+
+Use section heights, sticky regions, and controlled snapping only when compatible with the architecture.
+
+Do not lock scrolling unnecessarily.
+
+============================================================
+32. VISUAL DESIGN
+============================================================
+
+Preserve:
+- dark aesthetic
+- PULSE amber/red identity
+- glassmorphism
+- premium typography
+- cinematic transitions
+- depth
+- parallax
+- technical infrastructure feel
+
+The experience should feel closer to an advanced infrastructure product than a generic price comparison website.
+
+============================================================
+33. COLOR SEMANTICS
+============================================================
+
+RED:
+failure
+invalid
+broken
+warning
+
+GREEN:
+healthy
+verified
+recovered
+valid
+healing success
+
+Do not use red for successful recovery.
+Do not use green everywhere.
+
+============================================================
+34. TYPOGRAPHY / SPACING
+============================================================
+
+Fix oversized areas, especially:
+- How It Works
+- right-side step navigator
+
+Use:
+- smaller labels
+- strong hierarchy
+- compact metadata
+- clear spacing
+- aligned columns
+- controlled card widths
+
+Do not fill the viewport just because space exists.
+
+============================================================
+35. RESPONSIVE
+============================================================
+
+Test:
+1920 × 1080
+1440 × 900
+1280 × 720
+mobile width
+
+Desktop is the priority.
+
+Ensure:
+- header does not overflow
+- code editor remains usable
+- execution trace remains readable
+- buttons remain accessible
+- monitor card does not overflow
+- How It Works remains usable
+- animation remains intact
+
+============================================================
+36. REAL BACKEND RULE
+============================================================
+
+Never fake:
+- collector code
+- production values
+- healing events
+- repair results
+- validation results
+- timestamps
+- run IDs
+- collector versions
+- Bright Data responses
+
+Use the real system.
+
+If existing backend functionality exists, connect the UI to it.
+
+If a capability does not exist:
+DO NOT pretend it exists.
+Implement the underlying capability if within scope, or clearly report that it is unavailable.
+
+============================================================
+37. LIVE DEMO FLOW
+============================================================
+
+0:00 — OPEN PULSE
+Show cinematic opening.
+Do not immediately skip the animation.
+
+0:15 — SEARCH
+Search:
+Samsung S25 Ultra
+Show retailer results with visible health/verification states.
+
+0:30 — CREATE MONITOR
+Select source.
+Create monitor.
+Show first verified price.
+
+0:40 — OPEN RESILIENCE LAB
+Say:
+“But here's the part that makes PULSE different.”
+
+Open:
+PULSE RESILIENCE LAB
+
+0:45 — RUN RESILIENCE TEST
+Select controlled failure scenario.
+Click:
+RUN RESILIENCE TEST
+
+0:50 — FAILURE
+Show:
+FAILURE DETECTED
+price = null
+
+0:55 — HEALING
+Show:
+HEALING
+Bright Data repair initiated
+
+1:00 — VERIFICATION
+Show:
+RE-SCRAPE
+price = [REAL PRICE]
+✓ schema
+✓ currency
+✓ availability
+✓ anomaly check
+
+1:05 — RECOVERY
+Show:
+RECOVERED
+The collector recovered automatically.
+
+1:10 — EVIDENCE
+Open healing timeline.
+Show actual event sequence.
+
+1:20 — TRUST
+Return to product:
+[REAL PRICE]
+● VERIFIED
+Last verified: [REAL TIME]
+Auto-healed: [REAL COUNT]
+
+1:30 — CLOSING
+PULSE
+Self-healing web intelligence you can trust.
+
+Use actual values, timestamps, and event counts.
+
+============================================================
+38. LIVE DEMO FALLBACK
+============================================================
+
+If live Bright Data healing fails:
+1. Do not pretend it succeeded.
+2. Show recorded real healing execution.
+3. Open corresponding persisted healing event.
+4. Explain it came from an actual run.
+5. Continue the demonstration.
+
+The fallback must be evidence-based, not a fake animation.
+
+============================================================
+39. SECURITY
+============================================================
+
+Inspect:
+- environment configuration
+- API credentials
+- server/client boundaries
+- authentication
+- authorization
+- database access
+- Supabase keys
+- Bright Data credentials
+- API routes
+- exposed environment variables
+- logs
+- browser responses
+- error messages
+- source code
+- Git changes
+- Playwright traces
+- screenshots
+
+Secrets must NEVER appear in:
+- frontend JavaScript
+- HTML
+- localStorage
+- sessionStorage
+- URLs
+- query parameters
+- logs
+- screenshots
+- Playwright traces
+- Git commits
+- client-side environment variables
+
+Privileged credentials remain server-side.
+
+Safe display:
+Bright Data
+● CONFIGURED
+● SERVER-SIDE
+● ACCESSIBLE
+
+Never display actual secrets.
+
+Do not bypass:
+- rate limits
+- token limits
+- authentication
+- provider restrictions
+- account protections
+
+============================================================
+40. SECRET SCAN
+============================================================
+
+Before production readiness scan:
+- source code
+- git diff
+- configuration
+- logs
+- test artifacts
+- Playwright traces
+- screenshots
+- generated reports
+
+If a possible secret is found:
+
+PRODUCTION BLOCKED
+
+Potential credential exposure detected.
+
+Location:
+[REDACTED PATH]
+
+Credential:
+[REDACTED]
+
+Never print the actual credential.
+
+============================================================
+41. AGENT ORCHESTRATION
+============================================================
+
+Use a lightweight engineering orchestrator if supported.
+
+Recommended workers:
+1. CODE AGENT
+2. BACKEND AGENT
+3. UX AGENT
+4. DATA/VALIDATION AGENT
+5. RESILIENCE AGENT
+6. SECURITY AGENT
+7. PLAYWRIGHT QA AGENT
+8. PRODUCTION GATE AGENT
+
+Do not create agents merely to look impressive.
+
+Each agent must have:
+- clear responsibility
+- defined inputs
+- defined outputs
+- limited permissions
+- timeout
+- retry limit
+- structured logs
+- run ID
+- failure state
+- completion criteria
+
+============================================================
+42. AGENT RESPONSIBILITIES
+============================================================
+
+CODE AGENT:
+Inspect architecture, implement frontend/backend changes, preserve functionality, avoid unnecessary rewrites.
+
+BACKEND AGENT:
+Verify/improve API routes, database operations, collectors, validation, monitoring, healing, event persistence, source health, scheduled execution, alerts, Bright Data integration, and error handling.
+
+UX AGENT:
+Preserve visual identity, improve hierarchy, messaging, trust signals, states, and cinematic behavior.
+
+DATA/VALIDATION AGENT:
+Verify schema, required fields, types, currency, availability, format, bounds, anomaly detection, and implemented cross-source consistency. Distinguish valid changes from broken extraction.
+
+RESILIENCE AGENT:
+Manage real failure → diagnosis → healing → repair → re-run → validation → recovery.
+
+SECURITY AGENT:
+Inspect credentials, boundaries, secrets, logs, browser responses, Git changes, traces, screenshots, and exposure risks.
+
+PLAYWRIGHT QA AGENT:
+Run real browser tests with real assertions.
+
+PRODUCTION GATE AGENT:
+Evaluate actual readiness criteria and block readiness when critical checks fail.
+
+============================================================
+43. AGENT PERMISSIONS
+============================================================
+
+Use least privilege.
+
+Example:
+
+Agent                  Production Read   Production Write   Test Write   Browser   Secrets
+Code                   limited            no                 yes          no        no
+Backend                limited            controlled         yes          no        server-only
+UX                     no                 no                 no           optional  no
+Validation             read               no                 yes          no        no
+Resilience             controlled         no direct mutation yes         no        controlled
+Security               metadata           no                 no           optional  never expose
+Playwright              no direct DB       no                 through app yes        no
+Production Gate         read-only checks   no                 no           optional  no
+
+Adapt to actual architecture.
+
+No agent receives more access than its job requires.
+
+============================================================
+44. TIMEOUTS / RETRIES
+============================================================
+
+Every automated operation must have controlled limits.
+
+No:
+- infinite loops
+- infinite healing
+- infinite scraping retries
+- infinite Playwright retries
+
+Failures must terminate cleanly and be reported.
+
+============================================================
+45. TEST RUN IDENTIFIERS
+============================================================
+
+Every major automated run should have a unique run ID.
+
+Example:
+run_01JXYZ...
+
+Associate it with:
+- agent actions
+- collector execution
+- validation
+- healing
+- database events
+- Playwright execution
+- production gate
+
+This makes failures auditable.
+
+============================================================
+46. STRUCTURED AGENT EVENT LOG
+============================================================
+
+Maintain structured engineering events.
+
+Example:
+
+RUN run_xxxxx
+
+CODE AGENT
+Inspected collector architecture
+
+BACKEND AGENT
+Verified healing endpoint
+
+UX AGENT
+Updated source health presentation
+
+RESILIENCE AGENT
+Executed controlled failure
+
+VALIDATION AGENT
+Detected missing price
+
+SECURITY AGENT
+Credentials verified server-side
+
+PLAYWRIGHT AGENT
+End-to-end test passed
+
+PRODUCTION GATE
+READY
+
+Never fabricate these events.
+
+============================================================
+47. PLAYWRIGHT QA
+============================================================
+
+Test the actual browser.
+
+Do not declare completion from code inspection alone.
+
+Use real assertions.
+
+Inspect where appropriate:
+- DOM state
+- API responses
+- backend state
+- persisted events
+- final database state
+- screenshots
+- console errors
+
+Mocks are acceptable for isolated unit tests.
+
+Final integration tests must use the real pipeline wherever safely possible.
+
+============================================================
+48. NO FAKE TEST PASSING
+============================================================
+
+Do not make Playwright pass by:
+- intercepting real API calls and returning fake success
+- replacing production requests with fake fixtures
+- hard-coding expected UI states
+- forcing RECOVERED
+- bypassing validation
+- bypassing Bright Data
+- modifying database state directly to make tests pass
+- changing frontend state without backend evidence
+
+A test succeeds only when the real system produces the expected result.
+
+============================================================
+49. PRODUCTION ISOLATION
+============================================================
+
+Any destructive/failure-injection test must be isolated.
+
+Preferred:
+
+REAL PRODUCTION COLLECTOR
+↓
+CONTROLLED TEST CLONE/SESSION
+↓
+MUTATION
+↓
+TEST EXECUTION
+
+Never mutate the real production collector just to demonstrate resilience.
+
+Before and after the test verify:
+
+PRODUCTION BASELINE UNCHANGED
+
+============================================================
+50. MASTER PLAYWRIGHT TEST
+============================================================
+
+Create a master browser test representing the judge journey:
+
+OPEN PULSE
+↓
+258-FRAME INTRO
+↓
+SEARCH PRODUCT
+↓
+VIEW VERIFIED RESULTS
+↓
+CREATE MONITOR
+↓
+VIEW SOURCE HEALTH
+↓
+OPEN RESILIENCE LAB
+↓
+RUN CONTROLLED MUTATION
+↓
+DETECT FAILURE
+↓
+HEAL
+↓
+RE-RUN
+↓
+VERIFY
+↓
+RECOVER
+↓
+OPEN HEALING TIMELINE
+↓
+REFRESH
+↓
+PRODUCTION READY
+
+Verify every transition.
+
+============================================================
+51. PLAYWRIGHT REQUIRED FLOWS
+============================================================
+
+LANDING:
+- animation loads
+- 258 frames initialize
+- scroll works
+- no broken frames/images
+- no layout shifts
+- final search UI appears
+
+SEARCH:
+- search works
+- results load
+- source health appears
+- prices render
+- verification states appear
+- errors are handled
+
+MONITOR:
+- monitor creation works
+- first price appears
+- redirect works
+- chart works
+- health information works
+- manual Run Now works where implemented
+
+HOW IT WORKS:
+- navigation works
+- page loads
+- first section appears
+- scroll progresses
+- active step changes
+- fast scrolling does not skip the entire experience
+- next section appears only after the experience
+
+RESILIENCE LAB:
+- lab opens
+- production baseline loads
+- monitor card loads
+- real collector/configuration loads
+- production collector is locked
+- test mutation is editable
+- Run Resilience Test works
+- backend execution occurs
+- validation result appears
+- healing state appears when genuinely required
+- recovery appears only after successful backend recovery
+- refresh resets only test session
+- production remains untouched
+
+OBSERVATORY:
+- page loads
+- real healing events appear
+- timestamps are sensible
+- event order is correct
+- no fake events
+
+SECURITY:
+- no secrets in browser source
+- no secrets in network responses
+- no secrets in logs/test artifacts/traces/screenshots
+- server-only credentials remain server-side
+
+============================================================
+52. RESPONSIVE TESTING
+============================================================
+
+Playwright:
+1920×1080
+1440×900
+1280×720
+mobile viewport
+
+For 258 frames verify:
+- no broken frames
+- no overflow
+- no unexpected scaling
+- intended composition preserved
+- scroll remains functional
+- text stays inside intended regions
+
+============================================================
+53. PERFORMANCE
+============================================================
+
+Measure:
+- initial load
+- frame loading
+- network waterfalls
+- JavaScript execution
+- memory usage
+- scroll performance
+- layout shifts
+- React re-renders
+- API latency
+- collector execution
+
+Optimize only where visual behavior remains equivalent.
+
+Potential optimizations:
+- preload only critical frames
+- lazy-load compatible assets
+- efficient image formats
+- avoid duplicate asset requests
+- memoize expensive components
+- reduce unnecessary React renders
+
+Measure before optimizing.
+
+============================================================
+54. FAILURE REPORTING
+============================================================
+
+If any agent discovers a problem, do not silently work around it.
+
+Report:
+
+FAILED
+
+Component:
+Collector
+
+Test:
+Resilience E2E
+
+Expected:
+Valid recovered price
+
+Actual:
+Validation still failing
+
+Impact:
+Production readiness blocked
+
+Suggested next action:
+[ACTUAL NEXT ACTION]
+
+Prefer honest failure over fake success.
+
+============================================================
+55. PRODUCTION READINESS GATE
+============================================================
+
+Create a real automated readiness gate.
+
+Do NOT display PRODUCTION READY simply because the app starts.
+
+Evaluate actual:
+
+Environment
+Database
+Frontend build
+Backend
+Bright Data
+Collectors
+Validation
+Monitoring
+Healing
+Re-run
+Verification
+Healing events
+Resilience test
+Playwright E2E
+Production isolation
+Credential safety
+Secret scan
+Critical error handling
+
+Example:
+
+PULSE PRODUCTION READINESS
+
+Environment                  ✓
+Database                     ✓
+Frontend build               ✓
+Backend                      ✓
+Bright Data                  ✓
+Collectors                   ✓
+Validation                   ✓
+Monitoring                   ✓
+Healing                      ✓
+Re-run                       ✓
+Verification                ✓
+Healing events               ✓
+Resilience test              ✓
+Playwright E2E               ✓
+Production isolation         ✓
+Credential safety            ✓
+Secret scan                  ✓
+Critical error handling      ✓
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+● PRODUCTION READY
+
+If a critical check fails:
+
+● NOT READY
+
+Do not hide the failure.
+
+Never implement:
+
+const productionReady = true
+
+The result must be generated from actual test results and system health.
+
+============================================================
+56. REGRESSION TESTING
+============================================================
+
+After major subsystem changes verify:
+- landing page
+- animation
+- search
+- monitor creation
+- monitor display
+- history
+- Resilience Lab
+- Observatory
+- How It Works
+- navigation
+- responsive layout
+- console
+- API errors
+- authentication boundaries
+
+============================================================
+57. FINAL JUDGE EXPERIENCE
+============================================================
+
+A judge should understand the product without a long explanation.
+
+They should see:
+
+THE WEB CHANGES EVERY DAY.
+↓
+DATA BECOMES USELESS.
+↓
+THIS IS WHERE PULSE COMES IN.
+↓
+PULSE DETECTS.
+↓
+BRIGHT DATA HEALS.
+↓
+PULSE VERIFIES.
+↓
+DATA YOU CAN TRUST.
+
+Then they can enter the actual product.
+
+Then:
+
+RESILIENCE LAB
+
+They see the real collector.
+
+They edit the test mutation.
+
+They click:
+
+RUN RESILIENCE TEST
+
+The real pipeline executes.
+
+The scraper breaks.
+
+PULSE detects the failure.
+
+Healing occurs.
+
+The collector is repaired.
+
+The collector runs again.
+
+The result is verified.
+
+The system recovers.
+
+That is the PULSE “holy shit” moment.
+
+============================================================
+58. FINAL VISUAL TARGET
+============================================================
+
+The landing experience should feel approximately like:
+
+THE WEB CHANGES EVERY DAY.
+
+Pages change.
+Selectors disappear.
+Data becomes useless.
+
+[USELESS DATA]
+price = null
+selector = missing
+
+↓
+
+THIS IS WHERE PULSE COMES IN.
+
+↓
+
+PULSE DETECTS.
+[green technical signal]
+
+↓
+
+BRIGHT DATA HEALS.
+[green recovery]
+
+↓
+
+PULSE VERIFIES.
+schema ✓
+currency ✓
+source ✓
+
+↓
+
+DATA YOU CAN TRUST.
+
+↓
+
+ACTUAL PRODUCT
+
+The animation remains the visual story.
+The text guides interpretation.
+
+============================================================
+59. FINAL RESILIENCE LAB TARGET
+============================================================
+
+The lab should feel like an engineering control room:
+
+PULSE RESILIENCE LAB
+
+SAMSUNG S25 ULTRA
+
+₹49,000
+● HEALTHY
+
+Collector:
+amazon_xxxxx
+
+--------------------------------
+
+PRODUCTION COLLECTOR
+
+price:
+REAL PRODUCTION EXTRACTION CONFIGURATION
+
+name:
+REAL PRODUCTION EXTRACTION CONFIGURATION
+
+availability:
+REAL PRODUCTION EXTRACTION CONFIGURATION
+
+--------------------------------
+
+TEST MUTATION
+
+price:
+[editable real test mutation]
+
+[ RUN RESILIENCE TEST ]
+
+--------------------------------
+
+LIVE EXECUTION
+
+TEST STARTED
+EXTRACTION
+VALIDATION
+HEALING
+REPAIR
+RE-RUN
+VERIFICATION
+RECOVERED
+
+--------------------------------
+
+FINAL:
+
+₹49,000
+
+● RECOVERED
+
+Production baseline untouched.
+Test mutation isolated.
+
+Do not hard-code the example values above.
+
+============================================================
+60. FINAL JUDGE TEST
+============================================================
+
+Ask:
+
+If I knew nothing about PULSE and watched for 90 seconds, would I understand what makes it different from a normal price tracker?
+
+If NO:
+continue improving storytelling.
+
+If I suspected self-healing was fake, does the interface provide enough execution evidence to challenge that suspicion?
+
+If NO:
+improve observability.
+
+Did we preserve the 258-frame visual identity?
+
+If NO:
+restore it.
+
+Does every major visual element contribute to PULSE identity, product value, or self-healing?
+
+If not:
+simplify it.
+
+Can the complete judge journey be reproduced through Playwright against the real application?
+
+If NO:
+it is not production-ready.
+
+Can the application prove credentials are protected and no secret is exposed?
+
+If NO:
+it is not production-ready.
+
+============================================================
+61. FINAL IMPLEMENTATION ORDER
+============================================================
+
+1. Inspect current application and animation architecture.
+2. Create safe checkpoint.
+3. Fix header and navigation.
+4. Fix problem-section copy.
+5. Add useless-data visual.
+6. Add “THIS IS WHERE PULSE COMES IN.”
+7. Correct PULSE DETECTS / BRIGHT DATA HEALS color relationship.
+8. Improve final trust messaging.
+9. Implement/fix How It Works long scroll.
+10. Compact and align step navigator.
+11. Apply history/final-frame background to Resilience Lab and Observatory.
+12. Redesign Resilience Lab around monitor + real collector + test mutation + execution trace.
+13. Connect mutation to real backend execution.
+14. Connect healing evidence to real persisted events.
+15. Verify production isolation.
+16. Run security and secret checks.
+17. Run Playwright at all required viewport sizes.
+18. Run performance checks.
+19. Run full regression.
+20. Run production-readiness gate.
+21. If anything fails, report it honestly and fix it.
+22. Do not declare completion until the real browser journey and real backend pipeline satisfy acceptance criteria.
+
+============================================================
+62. FINAL DIRECTIVE
+============================================================
+
+Do not optimize PULSE into the safest or simplest possible website.
+
+Build the version that creates this sequence in the judge’s mind:
+
+“That looks insane.”
+
+“Oh, it’s monitoring prices.”
+
+“Wait — the scraper actually broke?”
+
+“It’s healing itself?”
+
+“And it’s verifying the repaired result?”
+
+“Okay, that’s different.”
+
+The 258-frame animation gets attention.
+The product gets interest.
+The resilience test creates the memorable moment.
+The real healing timeline and validation evidence make the claim credible.
+The engineering orchestration, browser tests, security checks, isolation, and production-readiness gate make the implementation defensible.
+
+The final system must never manufacture confidence.
+
+If the scraper healed, prove it.
+If validation passed, prove it.
+If Bright Data repaired the scraper, prove it.
+If the price is verified, prove it.
+If production is ready, prove it.
+If a token is configured, verify it without exposing it.
+If a browser flow works, Playwright must reproduce it.
+If something fails, expose the failure rather than hiding it.
+
+The agents exist to make PULSE more reliable, not to make the demo look more intelligent.
+
+The UI exists to make the underlying engineering understandable, not to disguise missing engineering.
+
+The final PULSE system must survive a skeptical judge asking:
+
+“Show me.”
+
+And the answer should be:
+
+“Here.”
