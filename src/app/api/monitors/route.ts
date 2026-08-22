@@ -7,6 +7,53 @@ import { getSourceAdapter } from '@/lib/adapters/sources'
 import { resolveProductUrl } from '@/lib/brightdata/google-search'
 import { scrapeProductDetails } from '@/lib/brightdata/details'
 import { buildRetailerSearchUrl, classifyRetailer } from '@/lib/retailers'
+import { validateAndNormalizeObservation, getPreviousObservation } from '@/lib/validation/engine'
+
+async function persistValidatedObservation(
+  raw: Record<string, unknown>,
+  ctx: { monitor: any; source: any; productId: string },
+  opts?: { imageUrl?: string | null }
+): Promise<boolean> {
+  try {
+    const previous = await getPreviousObservation(ctx.source.id)
+    const result = await validateAndNormalizeObservation(raw, {
+      monitorId: ctx.monitor.id,
+      monitorSourceId: ctx.source.id,
+      productId: ctx.productId,
+      previousObservation: previous
+        ? {
+            price: Number(previous.price),
+            currency: previous.currency,
+            availability: previous.availability,
+            observedAt: previous.observed_at,
+          }
+        : undefined,
+    })
+    if (result.status === 'FAILED') {
+      console.warn(`[PULSE] Observation rejected by validation (${ctx.source.source_name}): ${result.errors.join('; ')}`)
+      return false
+    }
+    await supabase.from('price_observations').insert({
+      monitor_id: ctx.monitor.id,
+      monitor_source_id: ctx.source.id,
+      product_id: ctx.productId,
+      price: result.normalizedData.price,
+      currency: result.normalizedData.currency,
+      availability: result.normalizedData.availability,
+      image_url: opts?.imageUrl ?? result.normalizedData.imageUrl ?? null,
+      product_url: result.normalizedData.productUrl || ctx.source.target_url,
+      source: ctx.source.source_name,
+      observed_at: new Date().toISOString(),
+      validation_status: result.status,
+      validation_errors: result.warnings.length > 0 ? { warnings: result.warnings } : null,
+    })
+    console.log(`[PULSE] Persisted ${result.status} observation ₹${result.normalizedData.price} (${ctx.source.source_name})`)
+    return true
+  } catch (error) {
+    console.error('[PULSE] persistValidatedObservation failed:', error)
+    return false
+  }
+}
 
 export async function GET() {
   const { data: monitors, error } = await supabase
@@ -78,24 +125,20 @@ async function getOrCreateSharedScraper(
 }
 
 async function seedFirstObservation(monitor: any, source: any, productId: string, price: number, imageUrl?: string) {
-  try {
-    await supabase.from('price_observations').insert({
-      monitor_id: monitor.id,
-      monitor_source_id: source.id,
-      product_id: productId,
+  await persistValidatedObservation(
+    {
+      productName: monitor.name || 'Unknown Product',
       price,
       currency: 'INR',
       availability: 'in_stock',
-      image_url: imageUrl || null,
-      product_url: source.target_url,
+      imageUrl: imageUrl ?? '',
+      productUrl: source.target_url,
       source: source.source_name,
-      observed_at: new Date().toISOString(),
-      validation_status: 'VERIFIED',
-    })
-    console.log(`[PULSE] Seeded first observation for ${monitor.id} (₹${price})`)
-  } catch (error) {
-    console.error('[PULSE] Failed to seed observation:', error)
-  }
+      scrapedAt: new Date().toISOString(),
+    },
+    { monitor, source, productId },
+    { imageUrl }
+  )
 }
 
 async function tryAiScraperFallback(monitor: any, source: any, productId: string) {
@@ -105,13 +148,7 @@ async function tryAiScraperFallback(monitor: any, source: any, productId: string
     const raw = await runScraper(collector.data.collector_id, source.target_url)
     const adapter = getSourceAdapter(source.source_type)
     const obs = adapter.normalizeObservation(raw[0], source.source_name, source.target_url)
-    await supabase.from('price_observations').insert({
-      monitor_id: monitor.id, monitor_source_id: source.id, product_id: productId,
-      price: obs.price, currency: obs.currency, availability: obs.availability,
-      image_url: obs.imageUrl || null, product_url: obs.productUrl || source.target_url,
-      source: source.source_name, observed_at: new Date().toISOString(), validation_status: 'VERIFIED',
-    })
-    return true
+    return persistValidatedObservation(obs as unknown as Record<string, unknown>, { monitor, source, productId })
   }
   return false
 }
@@ -153,14 +190,23 @@ async function enrichWithDetails(monitor: any, source: any, productId: string, f
     }
 
     if (details.price && details.price > 0) {
-      await supabase.from('price_observations').insert({
-        monitor_id: monitor.id, monitor_source_id: source.id, product_id: productId,
-        price: details.price, currency: details.currency || 'INR',
-        availability: details.availability ? (details.availability.toLowerCase().includes('out') ? 'out_of_stock' : 'in_stock') : 'in_stock',
-        image_url: details.imageUrl || null, product_url: source.target_url, source: source.source_name,
-        observed_at: new Date().toISOString(), validation_status: 'VERIFIED',
-        raw_data: { detail_scrape: true },
-      })
+      await persistValidatedObservation(
+        {
+          productName: monitor.name || 'Unknown Product',
+          price: details.price,
+          currency: details.currency || 'INR',
+          availability: details.availability
+            ? (details.availability.toLowerCase().includes('out') ? 'out_of_stock' : 'in_stock')
+            : 'in_stock',
+          imageUrl: details.imageUrl ?? '',
+          productUrl: source.target_url,
+          source: source.source_name,
+          scrapedAt: new Date().toISOString(),
+          rawData: { detail_scrape: true },
+        },
+        { monitor, source, productId },
+        { imageUrl: details.imageUrl }
+      )
       console.log(`[PULSE] Captured live price ₹${details.price} from ${source.source_name}`)
     } else if (fallbackPrice) {
       await seedFirstObservation(monitor, source, productId, fallbackPrice, fallbackImage)
