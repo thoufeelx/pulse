@@ -135,8 +135,9 @@ const CSS = `
   pointer-events:none;
 }
 .ph-bridge-cols{
-  display:flex;justify-content:center;align-items:flex-start;
-  gap:clamp(48px,9vw,160px);
+  display:flex;justify-content:space-between;align-items:flex-start;
+  width:100%;
+  padding:0 clamp(24px,5vw,88px);
 }
 .ph-bridge-col{display:flex;flex-direction:column;text-align:left;}
 .ph-bridge-col.right{text-align:right;}
@@ -466,58 +467,6 @@ const CSS = `
   color:#fff;
 }
 
-/* Final-frame spider — hangs beside the search bar, leans toward the cursor */
-.ph-spider-par{
-  position:absolute;
-  top:0;right:clamp(3%,6vw,9%);
-  width:250px;height:54vh;
-  transform:translate(var(--par-x,0px),var(--par-y,0px));
-  transition:transform .25s ease-out;
-  z-index:1;
-  pointer-events:none;
-}
-.ph-spider-rig{
-  position:relative;
-  width:100%;height:100%;
-  animation:ph-spider-descend 2.4s cubic-bezier(.22,1,.36,1) both;
-}
-@keyframes ph-spider-descend{
-  from{transform:translateY(-110%);}
-  to{transform:translateY(0);}
-}
-.ph-spider-thread{
-  position:absolute;
-  left:50%;top:0;
-  width:1px;height:calc(100% - 96px);
-  background:linear-gradient(to bottom,rgba(255,255,255,0) 0%,rgba(255,255,255,.34) 12%,rgba(255,255,255,.28) 82%,rgba(255,26,26,.5) 100%);
-}
-.ph-spider{
-  position:absolute;
-  left:50%;bottom:0;
-  width:236px;height:auto;
-  margin-left:-118px;
-  transform-origin:50% 8%;
-  filter:drop-shadow(0 14px 34px rgba(255,26,26,.22)) drop-shadow(0 0 2px rgba(255,255,255,.08));
-  animation:ph-spider-bob 5.6s ease-in-out infinite alternate;
-}
-@keyframes ph-spider-bob{
-  from{transform:rotate(-1.6deg) translateY(0);}
-  to{transform:rotate(1.6deg) translateY(12px);}
-}
-.ph-spider .leg{
-  fill:none;
-  stroke:#16161a;
-  stroke-width:6.5;
-  stroke-linecap:round;
-}
-.ph-spider .leg.l1,.ph-spider .leg.r1{transform-origin:var(--lo,110px 60px);animation:ph-leg-front 3.8s ease-in-out infinite alternate;}
-.ph-spider .leg.l1{--lo:96px 60px;}
-.ph-spider .leg.r1{--lo:124px 60px;}
-@keyframes ph-leg-front{
-  from{transform:rotate(-3.5deg);}
-  to{transform:rotate(3.5deg);}
-}
-
 /* Search bar heartbeat — the PULSE in the product */
 .ph-final .ph-search{animation:ph-search-beat 3.2s ease-in-out infinite;}
 @keyframes ph-search-beat{
@@ -526,13 +475,7 @@ const CSS = `
   50%{box-shadow:0 0 38px rgba(255,59,59,0.24), inset 0 0 18px rgba(255,59,59,0.05);}
   58%{box-shadow:0 0 26px rgba(255,59,59,0.16), inset 0 0 0 rgba(255,59,59,0);}
 }
-@media (max-width:900px){
-  .ph-spider-par{display:none;}
-}
 @media (prefers-reduced-motion: reduce){
-  .ph-spider-rig{animation:none;}
-  .ph-spider{animation:none;}
-  .ph-spider .leg.l1,.ph-spider .leg.r1{animation:none;}
   .ph-final .ph-search{animation:none;}
 }
 
@@ -569,7 +512,6 @@ export default function HeroOverlay() {
   const [isPortraitMobile, setIsPortraitMobile] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
-  const spiderRef = useRef<HTMLDivElement>(null)
 
   const goToMonitor = (q?: string) => {
     const query = (q ?? searchQuery).trim()
@@ -722,27 +664,65 @@ export default function HeroOverlay() {
     }
   }
 
-  // Spider parallax — the final-frame spider leans toward the cursor.
+  // Smooth, capped wheel scrolling — fast flicks glide instead of teleporting,
+  // so no chapter gets skipped. Keyboard/scrollbar/touch stay native.
   useEffect(() => {
-    if (howPhase !== 'dismiss' || isPortraitMobile) return
+    if (isPortraitMobile) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    let target = window.scrollY
+    let current = window.scrollY
+    let lastSet = window.scrollY
     let raf = 0
-    const onMove = (e: MouseEvent) => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(() => {
-        const el = spiderRef.current
-        if (!el) return
-        const nx = (e.clientX / window.innerWidth - 0.5) * 2
-        const ny = (e.clientY / window.innerHeight - 0.5) * 2
-        el.style.setProperty('--par-x', `${(nx * 18).toFixed(1)}px`)
-        el.style.setProperty('--par-y', `${(ny * 12).toFixed(1)}px`)
-      })
+    let active = false
+
+    const maxScroll = () => document.documentElement.scrollHeight - window.innerHeight
+
+    const loop = () => {
+      current += (target - current) * 0.095
+      if (Math.abs(target - current) < 0.6) {
+        current = target
+        lastSet = current
+        window.scrollTo(0, current)
+        active = false
+        return
+      }
+      lastSet = current
+      window.scrollTo(0, current)
+      raf = requestAnimationFrame(loop)
     }
-    window.addEventListener('mousemove', onMove)
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.defaultPrevented) return
+      e.preventDefault()
+      const delta = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaY
+      // Cap a single gesture so one flick can never skip whole chapters
+      const capped = Math.max(-window.innerHeight * 1.35, Math.min(window.innerHeight * 1.35, delta * 0.92))
+      target = Math.max(0, Math.min(maxScroll(), target + capped))
+      if (!active) {
+        active = true
+        current = window.scrollY
+        raf = requestAnimationFrame(loop)
+      }
+    }
+
+    const onExternalScroll = () => {
+      // Resync when the scroll came from outside this easing loop
+      if (!active && Math.abs(window.scrollY - lastSet) > 1.5) {
+        target = window.scrollY
+        current = window.scrollY
+        lastSet = current
+      }
+    }
+
+    window.addEventListener('wheel', onWheel, { passive: false })
+    window.addEventListener('scroll', onExternalScroll, { passive: true })
     return () => {
-      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('wheel', onWheel)
+      window.removeEventListener('scroll', onExternalScroll)
       cancelAnimationFrame(raf)
     }
-  }, [howPhase, isPortraitMobile])
+  }, [isPortraitMobile])
 
   if (isPortraitMobile) {
     return (
@@ -903,55 +883,6 @@ export default function HeroOverlay() {
       {howPhase === 'dismiss' && (
         <div className="ph-final" aria-hidden={false}>
           <img src="/last.jpeg" alt="" draggable={false} />
-          <div className="ph-spider-par" ref={spiderRef} aria-hidden="true">
-            <div className="ph-spider-rig">
-              <div className="ph-spider-thread" />
-              <svg className="ph-spider" viewBox="0 0 220 190">
-                <defs>
-                  <radialGradient id="sp-body" cx="50%" cy="38%" r="70%">
-                    <stop offset="0%" stopColor="#1a1a1c" />
-                    <stop offset="55%" stopColor="#0b0b0d" />
-                    <stop offset="100%" stopColor="#000" />
-                  </radialGradient>
-                  <filter id="sp-glow" x="-80%" y="-80%" width="260%" height="260%">
-                    <feGaussianBlur stdDeviation="3.2" result="b" />
-                    <feMerge>
-                      <feMergeNode in="b" />
-                      <feMergeNode in="SourceGraphic" />
-                    </feMerge>
-                  </filter>
-                </defs>
-                {/* legs — red-banded, echoing the collector spider in the frames */}
-                <g className="sp-legs">
-                  <path className="leg l1" d="M96 60 C 66 42, 44 26, 28 36" />
-                  <path className="leg l2" d="M93 70 C 58 62, 34 54, 18 64" />
-                  <path className="leg l3" d="M94 82 C 60 88, 32 92, 16 106" />
-                  <path className="leg l4" d="M99 92 C 72 108, 50 124, 42 146" />
-                  <path className="leg r1" d="M124 60 C 154 42, 176 26, 192 36" />
-                  <path className="leg r2" d="M127 70 C 162 62, 186 54, 202 64" />
-                  <path className="leg r3" d="M126 82 C 160 88, 188 92, 204 106" />
-                  <path className="leg r4" d="M121 92 C 148 108, 170 124, 178 146" />
-                  <g fill="#ff1a1a" opacity="0.5">
-                    <circle cx="52" cy="31" r="1.8" /><circle cx="40" cy="59" r="1.8" />
-                    <circle cx="46" cy="91" r="1.8" /><circle cx="57" cy="119" r="1.8" />
-                    <circle cx="168" cy="31" r="1.8" /><circle cx="180" cy="59" r="1.8" />
-                    <circle cx="174" cy="91" r="1.8" /><circle cx="163" cy="119" r="1.8" />
-                  </g>
-                </g>
-                {/* body */}
-                <ellipse cx="110" cy="100" rx="36" ry="45" fill="url(#sp-body)" stroke="rgba(255,255,255,0.07)" strokeWidth="1" />
-                <circle cx="110" cy="56" r="19" fill="url(#sp-body)" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
-                <ellipse cx="110" cy="104" rx="15" ry="24" fill="#ff1a1a" opacity="0.85" filter="url(#sp-glow)" />
-                <ellipse cx="110" cy="112" rx="6" ry="13" fill="#ff5c5c" opacity="0.9" filter="url(#sp-glow)" />
-                <g filter="url(#sp-glow)">
-                  <circle cx="102" cy="51" r="3.4" fill="#ff1a1a" />
-                  <circle cx="118" cy="51" r="3.4" fill="#ff1a1a" />
-                  <circle cx="105" cy="58" r="1.7" fill="#ff7d7d" />
-                  <circle cx="115" cy="58" r="1.7" fill="#ff7d7d" />
-                </g>
-              </svg>
-            </div>
-          </div>
           <div className="ph-final-bar">
             <div className="ph-final-title">PULSE</div>
             <form className="ph-search" onSubmit={(e) => { e.preventDefault(); goToMonitor() }}>

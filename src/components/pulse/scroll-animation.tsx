@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { getFrame, preloadAllFrames } from '@/lib/frames'
 
 const TOTAL_FRAMES = 258
-const TRACK_HEIGHTS = 12
+const TRACK_HEIGHTS = 14
 
 // Frame 108-175 advances faster (compressed scroll range: 0.42 -> 0.54)
 const SEG_B_P0 = 0.42
