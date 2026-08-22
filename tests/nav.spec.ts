@@ -11,15 +11,16 @@ test.describe('navigation & security surface', () => {
     test.setTimeout(150000)
   })
 
-  test('header labels/order, About Us gone, routes work', async ({ page }) => {
+  test('header labels/order, About Us gone, nav routes work', async ({ page }) => {
     await page.goto('/')
     await waitIntroReady(page)
     await expect(page.locator('.ph-nav span')).toHaveText(['Home', 'How It Works', 'Monitors', 'Resilience Lab', 'Observatory'])
     await expect(page.getByText('About Us')).toHaveCount(0)
 
+    // How It Works opens the in-animation chapter (scrolls to the HOW box)
     await page.locator('.ph-nav span', { hasText: 'How It Works' }).click()
-    await page.waitForURL(/\/how-it-works$/)
-    await expect(page.locator('.hiw-title')).toBeVisible()
+    await expect(page.locator('.ph-how.show')).toBeVisible({ timeout: 30000 })
+    await expect(page.locator('.ph-how-word')).toContainText('How')
 
     for (const [label, url] of [
       ['Resilience Lab', /\/lab/],
