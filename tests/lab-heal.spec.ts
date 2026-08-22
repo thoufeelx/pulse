@@ -49,9 +49,10 @@ test.describe('Resilience Lab — real break/heal cycle', () => {
 
     // Validation must fail → healing must trigger → terminal state
     const healDeadline = Date.now() + 18 * 60 * 1000
-    while (['RUNNING', 'HEALING'].includes(session.status) && Date.now() < healDeadline) {
+    while (Date.now() < healDeadline) {
       await page.waitForTimeout(5000)
       session = await fetchSession(request, created.id)
+      if (!['RUNNING', 'HEALING'].includes(session.status)) break
     }
     console.log(`[lab-test] final status: ${session.status}`)
     expect(['RECOVERED', 'HEAL_FAILED']).toContain(session.status)

@@ -45,7 +45,7 @@ function extractCurrency(data: unknown): string {
 function extractAvailability(data: unknown): 'in_stock' | 'out_of_stock' | 'unknown' {
   if (typeof data !== 'object' || data === null) return 'unknown'
   const obj = data as Record<string, unknown>
-  const fields = ['availability', 'stock_status', 'in_stock', 'status']
+  const fields = ['availability', 'availability_status', 'stock_status', 'in_stock', 'status']
   for (const field of fields) {
     const value = obj[field]
     if (typeof value === 'string') {
@@ -82,18 +82,19 @@ export class AmazonAdapter implements SourceAdapter {
   }
 
   normalizeObservation(rawData: unknown, source: string, targetUrl: string): ProductObservation {
-    const data = rawData as Record<string, unknown>
+    const flattened = flattenOutput(rawData)
+    const data = (flattened || rawData) as Record<string, unknown>
     return {
-      productName: extractString(rawData, ['product_name', 'title', 'product_title', 'name']) || 'Unknown Product',
-      brand: extractString(rawData, ['brand']) || 'Samsung',
-      model: extractString(rawData, ['model']),
-      variant: extractString(rawData, ['variant', 'storage', 'capacity']),
-      color: extractString(rawData, ['color', 'colour']),
-      price: extractPrice(rawData),
-      currency: extractCurrency(rawData),
-      availability: extractAvailability(rawData),
-      imageUrl: extractString(rawData, ['image_url', 'image', 'thumbnail']),
-      productUrl: extractString(rawData, ['product_url', 'product_page_url', 'url']) || targetUrl,
+      productName: extractString(data, ['product_name', 'title', 'product_title', 'name']) || 'Unknown Product',
+      brand: extractString(data, ['brand']) || 'Samsung',
+      model: extractString(data, ['model']),
+      variant: extractString(data, ['variant', 'storage', 'capacity']),
+      color: extractString(data, ['color', 'colour']),
+      price: extractPrice(data),
+      currency: extractCurrency(data),
+      availability: extractAvailability(data),
+      imageUrl: extractString(data, ['image_url', 'image', 'thumbnail']),
+      productUrl: extractString(data, ['product_url', 'product_page_url', 'url']) || targetUrl,
       source,
       scrapedAt: new Date().toISOString(),
       rawData: data,
@@ -166,8 +167,19 @@ export class GenericWebAdapter implements SourceAdapter {
   }
 }
 
-export function flattenOutput(rawData: unknown): Record<string, unknown> | null {
-  if (Array.isArray(rawData)) {
+export function expandItems(rawData: unknown[]): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = []
+  for (const item of rawData) {
+    if (typeof item === 'object' && item !== null && Array.isArray((item as Record<string, unknown>).products)) {
+      out.push(...((item as Record<string, unknown>).products as Record<string, unknown>[]))
+    } else if (typeof item === 'object' && item !== null) {
+      out.push(item as Record<string, unknown>)
+    }
+  }
+  return out
+}
+
+export function flattenOutput(rawData: unknown): Record<string, unknown> | null {  if (Array.isArray(rawData)) {
     for (const item of rawData) {
       const result = flattenOutput(item)
       if (result) return result

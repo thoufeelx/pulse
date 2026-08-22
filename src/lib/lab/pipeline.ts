@@ -2,6 +2,7 @@ import { supabase } from '@/lib/db/supabase'
 import { runScraper, createScraper } from '@/lib/brightdata/client'
 import { PRODUCTION_COLLECTORS, isProductionCollector } from '@/lib/brightdata/collectors'
 import { getSourceAdapter } from '@/lib/adapters/sources'
+import { expandItems } from '@/lib/adapters/sources'
 import type { SourceAdapter } from '@/lib/adapters/sources'
 import { validateAndNormalizeObservation, getPreviousObservation } from '@/lib/validation/engine'
 import { ProductObservationSchema } from '@/lib/validation/schemas'
@@ -167,12 +168,14 @@ export async function captureBaseline(session: LabSession): Promise<LabSession> 
     const rawData = await runScraper(infra.productionCollectorId, infra.targetUrl)
     if (!rawData.length) throw new Error('Production collector returned no data')
 
-    // Real-world robustness: search pages often include placeholder rows (ads, empty shells).
-    // Pick the first item the adapter can actually extract a positive price from.
+    // Real-world robustness: collectors may wrap listings in a {products:[…]} envelope and
+    // search pages often include placeholder rows (ads, empty shells). Expand envelopes, then
+    // pick the first item the adapter can actually extract a positive price from.
+    const candidates = expandItems(rawData)
     let chosenIndex = -1
-    let normalized = infra.adapter.normalizeObservation(rawData[0], session.label, infra.targetUrl)
-    for (let i = 0; i < rawData.length; i++) {
-      const candidate = infra.adapter.normalizeObservation(rawData[i], session.label, infra.targetUrl)
+    let normalized = infra.adapter.normalizeObservation(candidates[0] ?? rawData[0], session.label, infra.targetUrl)
+    for (let i = 0; i < candidates.length; i++) {
+      const candidate = infra.adapter.normalizeObservation(candidates[i], session.label, infra.targetUrl)
       if (candidate.price > 0) {
         normalized = candidate
         chosenIndex = i
@@ -199,7 +202,7 @@ export async function captureBaseline(session: LabSession): Promise<LabSession> 
       targetUrl: infra.targetUrl,
       baseline: {
         capturedAt: new Date().toISOString(),
-        raw: (chosenIndex >= 0 ? rawData[chosenIndex] : rawData[0]) as Record<string, unknown>,
+        raw: (chosenIndex >= 0 ? candidates[chosenIndex] : candidates[0] ?? rawData[0]) as Record<string, unknown>,
         normalized: {
           productName: normalized.productName,
           brand: normalized.brand,
@@ -226,7 +229,7 @@ export async function captureBaseline(session: LabSession): Promise<LabSession> 
       return getSession(session.id)!
     }
 
-    addEvent(session.id, 'info', 'BASELINE', `${rawData.length} items received · using item #${chosenIndex + 1} (first with valid price)`)
+    addEvent(session.id, 'info', 'BASELINE', `${rawData.length} envelopes → ${candidates.length} listings · using listing #${chosenIndex + 1} (first with valid price)`)
     addEvent(session.id, 'success', 'BASELINE', `Baseline captured in ${(durationMs / 1000).toFixed(1)}s — ₹${normalized.price} ${normalized.currency} · ${normalized.availability}`)
     addEvent(session.id, 'info', 'READY', 'Session armed. Apply a mutation to the extraction output to begin.')
     return getSession(session.id)!
