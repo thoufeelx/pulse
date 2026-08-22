@@ -42,6 +42,8 @@ export interface LabContract {
 export interface LabSession {
   id: string
   sourceType: 'AMAZON' | 'FLIPKART' | 'WEB'
+  /** Store-mode only: which storefront product this session breaks. */
+  slug?: string
   label: string
   status: LabStatus
   productionCollectorId: string
@@ -55,6 +57,7 @@ export interface LabSession {
   validationOutcome: Record<string, unknown> | null
   healingEventId: string | null
   healedPrice: number | null
+  recoveryNote: string | null
   events: LabEvent[]
   createdAt: string
 }
@@ -99,6 +102,7 @@ export function createSession(sourceType: LabSession['sourceType']): LabSession 
     validationOutcome: null,
     healingEventId: null,
     healedPrice: null,
+    recoveryNote: null,
     events: [],
     createdAt: new Date().toISOString(),
   }

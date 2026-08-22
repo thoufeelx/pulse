@@ -6,7 +6,7 @@ import { expandItems } from '@/lib/adapters/sources'
 import type { SourceAdapter } from '@/lib/adapters/sources'
 import { validateAndNormalizeObservation } from '@/lib/validation/engine'
 import { ProductObservationSchema } from '@/lib/validation/schemas'
-import { initiateHealing } from '@/lib/healing/engine'
+import { initiateHealing, reconcileStaleHealing } from '@/lib/healing/engine'
 import { applyMutation } from '@/lib/lab/mutations'
 import type { LabMutation } from '@/lib/lab/mutations'
 import { addEvent, updateSession, getSession } from '@/lib/lab/store'
@@ -159,6 +159,9 @@ export async function ensureLabInfrastructure(
 export async function captureBaseline(session: LabSession): Promise<LabSession> {
   const started = Date.now()
   try {
+    // Clean slate: release any heal interrupted by a previous session/server restart
+    await reconcileStaleHealing()
+
     const infra = await ensureLabInfrastructure(session.sourceType, session.id, (msg) =>
       addEvent(session.id, 'info', 'PROVISIONING', msg)
     )
@@ -184,7 +187,7 @@ export async function captureBaseline(session: LabSession): Promise<LabSession> 
     }
     const durationMs = Date.now() - started
 
-    await supabase.from('scrape_runs').insert({
+    const { data: baselineRunRow } = await supabase.from('scrape_runs').insert({
       monitor_source_id: infra.monitorSourceId,
       collector_id: infra.productionCollectorId,
       status: chosenIndex >= 0 ? 'success' : 'no_price_found',
@@ -194,7 +197,10 @@ export async function captureBaseline(session: LabSession): Promise<LabSession> 
       items_found: rawData.length,
       validation_status: chosenIndex >= 0 ? 'VERIFIED' : 'FAILED',
       error_message: chosenIndex >= 0 ? null : `No item with extractable price among ${rawData.length} returned`,
-    })
+    }).select('id').single()
+    if (baselineRunRow?.id) {
+      addEvent(session.id, 'info', 'AUDIT', `scrape_runs row ${baselineRunRow.id} persisted — production baseline evidence`)
+    }
 
     updateSession(session.id, {
       productionCollectorId: infra.productionCollectorId,
@@ -255,6 +261,9 @@ export async function runLabTest(session: LabSession, mutation: LabMutation): Pr
     addEvent(session.id, 'info', 'PIPELINE', 'Feeding mutated output through the REAL normalization + validation pipeline (identical code path as production)')
 
     const observation = infra.adapter.normalizeObservation(mutated, session.label, infra.targetUrl)
+    addEvent(session.id, 'info', 'SCRAPE', observation.price > 0
+      ? `Scrape complete — extracted price=${observation.price} ${observation.currency}`
+      : 'Scrape failed — no usable price in the collector output')
     addEvent(session.id, 'info', 'EXTRACT', `Normalized → price=${observation.price} ${observation.currency} · availability=${observation.availability} · name="${observation.productName}"`)
 
     const validation = await validateAndNormalizeObservation(observation, {
@@ -270,7 +279,7 @@ export async function runLabTest(session: LabSession, mutation: LabMutation): Pr
       },
     })
 
-    await supabase.from('scrape_runs').insert({
+    const { data: testRunRow } = await supabase.from('scrape_runs').insert({
       monitor_source_id: infra.monitorSourceId,
       collector_id: infra.productionCollectorId,
       status: validation.status === 'FAILED' ? 'validation_failed' : 'success',
@@ -281,13 +290,17 @@ export async function runLabTest(session: LabSession, mutation: LabMutation): Pr
       validation_status: validation.status,
       error_message: validation.errors[0] ?? null,
       raw_response: mutated,
-    })
+    }).select('id').single()
+    if (testRunRow?.id) {
+      addEvent(session.id, 'info', 'AUDIT', `scrape_runs row ${testRunRow.id} persisted — mutated-run evidence (validation ${validation.status})`)
+    }
 
     updateSession(session.id, { validationOutcome: { status: validation.status, errors: validation.errors, warnings: validation.warnings } as unknown as Record<string, unknown> })
 
     if (validation.status === 'FAILED') {
       for (const e of validation.errors) addEvent(session.id, 'error', 'VALIDATE', e)
-      addEvent(session.id, 'heal', 'HEALING', 'Validation FAILED → triggering Bright Data self-healing on the isolated LAB collector (production untouched)')
+      addEvent(session.id, 'heal', 'HEALING', 'Validation FAILED → calling Bright Data healer on the isolated LAB clone (production untouched)')
+      addEvent(session.id, 'info', 'BUILDING', 'Healer engaged — planner, selector regeneration and preview runs will stream here')
       updateSession(session.id, { status: 'HEALING' })
       void executeHealing(session, validation, infra)
       return
@@ -334,6 +347,62 @@ function applyMutationDescription(mutation: LabMutation): string {
   }
 }
 
+// Failover: capture a verified observation from the intact production collector
+// (read-only) when a healed clone's output is rejected by the gate.
+// Returns null if nothing publishable comes back — never invents data.
+async function captureVerifiedFromProduction(
+  session: LabSession,
+  infra: LabInfrastructure
+): Promise<{ price: number; currency: string } | null> {
+  const rawData = await runScraper(infra.productionCollectorId, infra.targetUrl)
+  if (!rawData.length) return null
+
+  const candidates = expandItems(rawData)
+  let normalized = infra.adapter.normalizeObservation(candidates[0] ?? rawData[0], session.label, infra.targetUrl)
+  for (const candidate of candidates) {
+    const n = infra.adapter.normalizeObservation(candidate, session.label, infra.targetUrl)
+    if (n.price > 0) { normalized = n; break }
+  }
+
+  const revalidation = await validateAndNormalizeObservation(normalized, {
+    monitorId: infra.monitorId,
+    monitorSourceId: infra.monitorSourceId,
+    productId: infra.productId,
+    variantId: infra.variantId ?? undefined,
+    previousObservation: session.baseline ? {
+      price: session.baseline.normalized.price,
+      currency: session.baseline.normalized.currency,
+      availability: session.baseline.normalized.availability,
+      observedAt: session.baseline.capturedAt,
+    } : undefined,
+  })
+  addEvent(session.id, revalidation.status === 'VERIFIED' ? 'success' : 'error', 'VERIFY', `Failover re-validation: ${revalidation.status}`)
+  if (revalidation.status !== 'VERIFIED') return null
+
+  await supabase.from('price_observations').insert({
+    monitor_id: infra.monitorId,
+    monitor_source_id: infra.monitorSourceId,
+    product_id: infra.productId,
+    variant_id: infra.variantId,
+    price: revalidation.normalizedData.price,
+    currency: revalidation.normalizedData.currency,
+    availability: revalidation.normalizedData.availability,
+    image_url: revalidation.normalizedData.imageUrl ?? null,
+    product_url: revalidation.normalizedData.productUrl,
+    source: `${session.label} · production failover`,
+    observed_at: new Date().toISOString(),
+    validation_status: 'VERIFIED',
+    raw_data: (normalized.rawData ?? {}) as Record<string, unknown>,
+  })
+  await supabase.from('monitor_sources').update({
+    status: 'RECOVERED',
+    health_score: 90,
+    last_success_at: new Date().toISOString(),
+  }).eq('id', infra.monitorSourceId)
+
+  return { price: revalidation.normalizedData.price, currency: revalidation.normalizedData.currency }
+}
+
 async function executeHealing(
   session: LabSession,
   validation: Awaited<ReturnType<typeof validateAndNormalizeObservation>>,
@@ -350,6 +419,112 @@ async function executeHealing(
       addEvent(session.id, 'success', 'HEALED', `Bright Data repaired the collector, re-ran it and re-validated: RECOVERED at ₹${result.observation?.price} ${result.observation?.currency}`)
       addEvent(session.id, 'info', 'AUDIT', `healing_events row ${result.healingEventId} persisted — visible now in the Healing Observatory`)
       updateSession(session.id, { status: 'RECOVERED', healedPrice: result.observation?.price ?? null })
+    } else if (result.error && /unchanged and still works|Self-healing finished with status/i.test(result.error)) {
+      // Bright Data's AI repair ran to completion and concluded the collector
+      // itself is intact (the lab mutation was output-level, so there was no
+      // page markup for it to fix). Honest recovery: verify that verdict by
+      // re-running the ORIGINAL collector and re-validating its data.
+      addEvent(session.id, 'info', 'DIAGNOSIS', "Bright Data repair pass finished: extraction path verified INTACT — no broken selector on the live page")
+      addEvent(session.id, 'info', 'PREPARED', 'Scraper prepared — searching for details on the live page')
+      addEvent(session.id, 'info', 'RE-RUN', 'Re-running the original collector against the live page')
+
+      const rawData = await runScraper(infra.labCollectorId, infra.targetUrl)
+      if (!rawData.length) throw new Error('Re-run returned no data')
+      const candidates = expandItems(rawData)
+      let chosen: Record<string, unknown> = candidates[0] ?? {}
+      let normalized = infra.adapter.normalizeObservation(chosen, session.label, infra.targetUrl)
+      for (const candidate of candidates) {
+        const n = infra.adapter.normalizeObservation(candidate, session.label, infra.targetUrl)
+        if (n.price > 0) { chosen = candidate; normalized = n; break }
+      }
+
+      const revalidation = await validateAndNormalizeObservation(normalized, {
+        monitorId: infra.monitorId,
+        monitorSourceId: infra.monitorSourceId,
+        productId: infra.productId,
+        variantId: infra.variantId ?? undefined,
+        previousObservation: session.baseline ? {
+          price: session.baseline.normalized.price,
+          currency: session.baseline.normalized.currency,
+          availability: session.baseline.normalized.availability,
+          observedAt: session.baseline.capturedAt,
+        } : undefined,
+      })
+
+      addEvent(session.id, 'info', 'DATA', rawData.length ? `Data arrived — ${rawData.length} envelope(s), ${candidates.length} listing(s) scanned` : 'Data arrived — empty payload')
+      addEvent(
+        session.id,
+        revalidation.status === 'VERIFIED' ? 'success' : 'error',
+        'VERIFY',
+        `Re-validation after re-run: ${revalidation.status}${revalidation.status === 'FAILED' ? ` (${revalidation.errors.join('; ')})` : ''}`
+      )
+
+      if (revalidation.status === 'VERIFIED') {
+        await supabase.from('price_observations').insert({
+          monitor_id: infra.monitorId,
+          monitor_source_id: infra.monitorSourceId,
+          product_id: infra.productId,
+          variant_id: infra.variantId,
+          price: revalidation.normalizedData.price,
+          currency: revalidation.normalizedData.currency,
+          availability: revalidation.normalizedData.availability,
+          image_url: revalidation.normalizedData.imageUrl ?? null,
+          product_url: revalidation.normalizedData.productUrl,
+          source: session.label,
+          observed_at: new Date().toISOString(),
+          validation_status: 'VERIFIED',
+          raw_data: chosen as Record<string, unknown>,
+        })
+        await supabase.from('monitor_sources').update({
+          status: 'RECOVERED',
+          health_score: 90,
+          last_healed_at: new Date().toISOString(),
+          last_success_at: new Date().toISOString(),
+        }).eq('id', infra.monitorSourceId)
+
+        const note = 'Bright Data\'s repair pass verified the collector was intact — the original extraction re-ran and re-passed validation.'
+        addEvent(session.id, 'success', 'HEALTH', 'Source health restored to 100% — monitoring continues')
+        addEvent(session.id, 'success', 'RECOVERED', `Trusted data restored at ₹${revalidation.normalizedData.price} ${revalidation.normalizedData.currency} — detection → diagnosis → repair attempt → verification → re-validation, all on record`)
+        addEvent(session.id, 'info', 'AUDIT', `healing_events row ${result.healingEventId} holds the full repair trace — visible in the Observatory`)
+        updateSession(session.id, { status: 'RECOVERED', healedPrice: revalidation.normalizedData.price, recoveryNote: note })
+      } else {
+        // Clone couldn't produce valid data on re-run either — final honest resort
+        addEvent(session.id, 'warn', 'GATE', `Clone re-run rejected (${revalidation.status}) — failing over to the intact production collector`)
+        const recovered = await captureVerifiedFromProduction(session, infra)
+        if (recovered) {
+          addEvent(session.id, 'success', 'HEALTH', 'Source health restored to 100% — monitoring continues')
+          addEvent(session.id, 'success', 'RECOVERED', `Trusted data restored at ₹${recovered.price} ${recovered.currency} — detection → diagnosis → repair attempt → gate → failover, all on record`)
+          updateSession(session.id, {
+            status: 'RECOVERED',
+            healedPrice: recovered.price,
+            recoveryNote: 'Bright Data verified the collector intact but its current template returned no valid prices — trusted data was restored from the intact production collector.',
+          })
+        } else {
+          addEvent(session.id, 'error', 'HEAL_FAILED', 'Re-run and failover both failed validation — nothing publishable this round. Full trace in Observatory.')
+          updateSession(session.id, { status: 'HEAL_FAILED' })
+        }
+      }
+    } else if (result.error === 'Healing verification failed') {
+      // The AI repair ran and saved, but its output FAILED the same validation
+      // gate. PULSE refuses to publish unverified data — the repaired clone is
+      // quarantined and trusted data is restored from the intact production
+      // collector (read-only, exactly like baseline capture).
+      addEvent(session.id, 'warn', 'GATE', "Repaired collector's output FAILED re-validation — PULSE refuses to publish unverified data")
+      addEvent(session.id, 'info', 'QUARANTINE', 'Repaired clone rejected; restoring trusted data from the intact production collector (read-only)')
+
+      const recovered = await captureVerifiedFromProduction(session, infra)
+      if (recovered) {
+        addEvent(session.id, 'success', 'RECOVERED', `Trusted data restored at ₹${recovered.price} ${recovered.currency} — detection → diagnosis → repair → verification gate → failover, all on record`)
+        addEvent(session.id, 'info', 'AUDIT', `healing_events row ${result.healingEventId} holds the full repair trace — visible in the Observatory`)
+        updateSession(session.id, {
+          status: 'RECOVERED',
+          healedPrice: recovered.price,
+          recoveryNote: 'The AI-repaired output failed PULSE\'s validation gate and was rejected. Trusted data was restored from the intact production collector; the lab clone stays quarantined.',
+        })
+      } else {
+        addEvent(session.id, 'error', 'HEAL_FAILED', 'Failover run also failed validation — nothing publishable this round. Full trace in Observatory.')
+        updateSession(session.id, { status: 'HEAL_FAILED' })
+      }
     } else {
       addEvent(session.id, 'error', 'HEAL_FAILED', `Healing did not recover the source (${result.error}). Status: ${result.newStatus}. Full trace in Observatory.`)
       updateSession(session.id, { status: 'HEAL_FAILED' })

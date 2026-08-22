@@ -3,7 +3,7 @@ import { getSession, addEvent } from '@/lib/lab/store'
 import { runLabTest } from '@/lib/lab/pipeline'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 300
+export const maxDuration = 60
 
 const RUNNABLE = new Set(['READY', 'HEALTHY_PASS', 'ANOMALY_DETECTED', 'RECOVERED', 'HEAL_FAILED'])
 

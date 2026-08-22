@@ -22,8 +22,20 @@ test.describe('Resilience Lab — real break/heal cycle', () => {
 
     await page.goto('/lab')
 
-    // Start session via UI
+    // Wait for hydration so the click actually attaches (cold recompiles otherwise eat it)
+    await page.waitForFunction(() => {
+      const btn = document.querySelector('.lab-start') as HTMLButtonElement | null
+      return !!btn && !btn.disabled
+    }, undefined, { timeout: 30000 })
+    await page.waitForTimeout(1200)
+
+    // Start session via UI; re-click once if no POST registers
     await page.locator('.lab-start').click()
+    try {
+      await page.waitForResponse((r) => r.url().includes('/api/lab/session') && r.request().method() === 'POST', { timeout: 8000 })
+    } catch {
+      await page.locator('.lab-start').click()
+    }
 
     // Grab session id from the network response
     const sessionResp = await page.waitForResponse((r) => r.url().includes('/api/lab/session') && r.request().method() === 'POST', { timeout: 30000 })
@@ -41,10 +53,12 @@ test.describe('Resilience Lab — real break/heal cycle', () => {
     expect(session.baseline?.normalized.price).toBeGreaterThan(0)
     console.log(`[lab-test] baseline ₹${session.baseline?.normalized.price}`)
 
-    // Inject mutation through the UI: KILL FIELD on price
-    await expect(page.locator('.run-btn')).toBeEnabled({ timeout: 30000 })
-    await page.locator('.mut-type', { hasText: 'KILL FIELD' }).click()
-    await page.locator('.select').selectOption('price')
+    // Inject mutation through the UI: KILL the price field in the extraction editor
+    await expect(page.locator('.run-btn')).toBeDisabled({ timeout: 30000 })
+    const priceRow = page.locator('.fx-row[data-field="price"]')
+    await expect(priceRow).toBeVisible({ timeout: 30000 })
+    await priceRow.locator('button', { hasText: 'KILL' }).click()
+    await expect(page.locator('.pending-desc')).toContainText('INJECTED EDIT')
     await page.locator('.run-btn').click()
 
     // Validation must fail → healing must trigger → terminal state

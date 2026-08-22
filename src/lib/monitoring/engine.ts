@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/db/supabase'
 import { getSourceAdapter, flattenOutput } from '@/lib/adapters/sources'
 import { validateAndNormalizeObservation, getPreviousObservation } from '@/lib/validation/engine'
-import { checkAndHealIfNeeded } from '@/lib/healing/engine'
+import { checkAndHealIfNeeded, reconcileStaleHealing } from '@/lib/healing/engine'
 import { checkAndTriggerAlerts } from '@/lib/notifications/alerts'
 import { runScraper } from '@/lib/brightdata/client'
 import { scrapeProductDetails } from '@/lib/brightdata/details'
@@ -11,6 +11,9 @@ import type { MonitorRunResult, PriceObservation } from '@/types'
 export async function runMonitorSource(monitorSourceId: string): Promise<MonitorRunResult> {
   const startTime = Date.now()
   console.log(`[PULSE] Monitor started`)
+
+  // Release any heal that was interrupted mid-flight before deciding on state
+  await reconcileStaleHealing()
 
   const { data: monitorSource } = await supabase
     .from('monitor_sources')
@@ -121,8 +124,12 @@ export async function runMonitorSource(monitorSourceId: string): Promise<Monitor
       items_found: rawData.length, validation_status: validationResult.status, raw_response: rawData[0] as Record<string, unknown>,
     }).eq('id', scrapeRun.id)
 
+    // Status restore: verified/unverified runs must lift sources out of
+    // stale HEALING/FAILED/DEGRADED states (see checkAndHealIfNeeded).
+    await checkAndHealIfNeeded(monitorSourceId, collector.collector_id, validationResult)
+
     await supabase.from('monitor_sources').update({
-      last_success_at: new Date().toISOString(), last_run_at: new Date().toISOString(), healing_attempts: 0,
+      last_success_at: new Date().toISOString(), last_run_at: new Date().toISOString(),
     }).eq('id', monitorSourceId)
 
     const { data: mon } = await supabase.from('monitors').select('frequency_minutes').eq('id', monitor.id).single()

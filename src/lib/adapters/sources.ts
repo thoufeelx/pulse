@@ -86,7 +86,7 @@ export class AmazonAdapter implements SourceAdapter {
     const data = (flattened || rawData) as Record<string, unknown>
     return {
       productName: extractString(data, ['product_name', 'title', 'product_title', 'name']) || 'Unknown Product',
-      brand: extractString(data, ['brand']) || 'Samsung',
+      brand: extractString(data, ['brand']),
       model: extractString(data, ['model']),
       variant: extractString(data, ['variant', 'storage', 'capacity']),
       color: extractString(data, ['color', 'colour']),

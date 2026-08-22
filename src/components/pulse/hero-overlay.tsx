@@ -4,21 +4,21 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import DriftWall from '@/components/pulse/drift-wall'
 
-const REVEAL_AT = 0.42
-const HIDE_AT = 0.54
-const SECOND_REVEAL_AT = 0.60
-const SECOND_HIDE_AT = 0.82
+const REVEAL_AT = 0.385
+const HIDE_AT = 0.555
+const SECOND_REVEAL_AT = 0.6
+const SECOND_HIDE_AT = 0.815
 const TITLE_FADE_IN_START = 0.02
-const TITLE_FADE_IN_END = 0.32
-const TITLE_FADE_OUT_START = 0.36
-const TITLE_FADE_OUT_END = 0.42
+const TITLE_FADE_IN_END = 0.3
+const TITLE_FADE_OUT_START = 0.32
+const TITLE_FADE_OUT_END = 0.378
 const BOX_REVEAL_AT = 0.82
-const BOX_EXIT_AT = 0.90
-const BOX_NEXT_AT = 0.945
+const BOX_EXIT_AT = 0.905
+const BOX_NEXT_AT = 0.95
 const BOX_DISMISS_AT = 0.975
 
 const SUGGESTED_SEARCHES = [
-  'Samsung Galaxy S25 Ultra',
+  'Samsung Galaxy S26 Ultra',
   'iPhone 17 Pro',
   'Sony WH-1000XM6',
   'PS5 Slim',
@@ -109,6 +109,7 @@ const CSS = `
 .ph-eyebrow{font-size:clamp(10.5px,0.8vw,14px);letter-spacing:clamp(2.5px,0.2vw,4px);color:var(--ph-muted);border-top:1px solid var(--ph-hair);border-bottom:1px solid var(--ph-hair);display:inline-block;padding:clamp(5px,0.4vw,8px) 0;margin-bottom:clamp(30px,2.5vw,44px);}
 .ph-eyebrow-red{font-size:clamp(10.5px,0.8vw,14px);letter-spacing:clamp(2.5px,0.2vw,4px);color:var(--ph-red);border-top:1px solid var(--ph-red);border-bottom:1px solid var(--ph-red);display:inline-block;padding:clamp(5px,0.4vw,8px) 0;margin-bottom:clamp(24px,2vw,32px);}
 .ph-eyebrow-green{font-size:clamp(10.5px,0.8vw,14px);letter-spacing:clamp(2.5px,0.2vw,4px);color:var(--ph-green);border-top:1px solid rgba(46,229,107,0.55);border-bottom:1px solid rgba(46,229,107,0.55);display:inline-block;padding:clamp(5px,0.4vw,8px) 0;margin-bottom:clamp(24px,2vw,32px);}
+.ph-eyebrow-grey{font-size:clamp(10.5px,0.8vw,14px);letter-spacing:clamp(2.5px,0.2vw,4px);color:rgba(255,255,255,0.45);border-top:1px solid rgba(255,255,255,0.25);border-bottom:1px solid rgba(255,255,255,0.25);display:inline-block;padding:clamp(5px,0.4vw,8px) 0;margin-bottom:clamp(24px,2vw,32px);}
 .ph-verify{margin-top:clamp(36px,6vh,72px);text-align:center;}
 .ph-verify .ph-eyebrow-green{margin-bottom:0;}
 .ph-verify-checks{display:flex;justify-content:center;flex-wrap:wrap;gap:clamp(18px,2.5vw,40px);margin-top:16px;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:12px;letter-spacing:.22em;color:rgba(125,211,168,.85);}
@@ -152,7 +153,7 @@ const CSS = `
 }
 .ph-bridge span.dim{color:rgba(255,255,255,.32);}
 .ph-bridge span.accent{color:#ff1a1a;}
-.ph-headline-sub{font-family:var(--font-inter),'Inter',sans-serif;font-size:clamp(13px,1vw,17px);line-height:1.7;color:var(--ph-muted);font-weight:400;max-width:clamp(220px,22vw,400px);margin-top:clamp(16px,1.5vw,24px);letter-spacing:0;text-align:justify;}
+.ph-headline-sub{font-family:var(--font-inter),'Inter',sans-serif;font-size:clamp(13px,1vw,17px);line-height:1.7;color:var(--ph-muted);font-weight:400;max-width:clamp(220px,22vw,400px);margin-top:clamp(16px,1.5vw,24px);letter-spacing:0;text-align:left;}
 .ph-hero-row{display:flex;align-items:flex-end;justify-content:space-between;gap:clamp(30px,3vw,60px);}
 .ph-section{position:absolute;left:0;right:0;top:50%;transform:translateY(calc(-50% + 40px));}
 .ph-section-upper{position:absolute;left:0;right:0;top:50%;transform:translateY(calc(-50% - 30px));}
@@ -676,8 +677,8 @@ export default function HeroOverlay() {
     const maxScroll = () => document.documentElement.scrollHeight - window.innerHeight
 
     const loop = () => {
-      current += (target - current) * 0.095
-      if (Math.abs(target - current) < 0.6) {
+      current += (target - current) * 0.16
+      if (Math.abs(target - current) < 0.75) {
         current = target
         lastSet = current
         window.scrollTo(0, current)
@@ -693,8 +694,9 @@ export default function HeroOverlay() {
       if (e.ctrlKey || e.defaultPrevented) return
       e.preventDefault()
       const delta = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaY
-      // Cap a single gesture so one flick can never skip whole chapters
-      const capped = Math.max(-window.innerHeight * 1.35, Math.min(window.innerHeight * 1.35, delta * 0.92))
+      // Cap a single gesture so one flick can never skip whole chapters,
+      // but keep the ceiling generous enough that traversal never feels slow.
+      const capped = Math.max(-window.innerHeight * 2.2, Math.min(window.innerHeight * 2.2, delta * 0.92))
       target = Math.max(0, Math.min(maxScroll(), target + capped))
       if (!active) {
         active = true
@@ -812,7 +814,7 @@ export default function HeroOverlay() {
                 </div>
 
                 <div className="ph-break-panel">
-                  <div className="bp-title"><span className="bp-dot" />LIVE EXTRACTION</div>
+                  <div className="bp-title"><span className="bp-dot" />WHAT BREAKAGE LOOKS LIKE</div>
                   <div className="bp-row"><span>product_name</span><span>&ldquo;xxxx xxxx xxxx&rdquo;</span></div>
                   <div className="bp-row"><span>price</span><span className="bp-bad">— NOT FOUND</span></div>
                   <div className="bp-row"><span>selector</span><span className="bp-bad">.a-price-whole × GONE</span></div>
@@ -832,9 +834,9 @@ export default function HeroOverlay() {
                   <span>WHERE</span>
                 </div>
                 <div className="ph-bridge-col right">
-                  <span className="dim">PULSE</span>
-                  <span className="dim">COMES</span>
-                  <span className="accent">IN.</span>
+                  <span className="accent">PULSE</span>
+                  <span>COMES</span>
+                  <span>IN.</span>
                 </div>
               </div>
             </div>
@@ -846,7 +848,7 @@ export default function HeroOverlay() {
               <div className="ph-hero-row" style={{ alignItems: 'flex-start', justifyContent: 'space-between', gap: 'clamp(40px,5vw,80px)' }}>
                 {/* Left side: DETECT */}
                 <div style={{ width: 'clamp(220px,22vw,400px)' }}>
-                  <div className="ph-eyebrow-green">| &nbsp;PULSE DETECTS&nbsp; |</div>
+                  <div className="ph-eyebrow-grey">| &nbsp;PULSE DETECTS&nbsp; |</div>
                   <div className="ph-headline-sm">
                     Set It. Forget It. Get Notified.
                   </div>
@@ -855,9 +857,9 @@ export default function HeroOverlay() {
                   </div>
                 </div>
 
-                {/* Right side: HEAL (green = recovery, not alarm) */}
+                {/* Right side: HEAL */}
                 <div style={{ width: 'clamp(220px,22vw,400px)' }}>
-                  <div className="ph-eyebrow-green">| &nbsp;BRIGHT DATA HEALS&nbsp; |</div>
+                  <div className="ph-eyebrow-grey">| &nbsp;BRIGHT DATA HEALS&nbsp; |</div>
                   <div className="ph-headline-sm">
                     When a Scraper Dies, PULSE Rebuilds It
                   </div>

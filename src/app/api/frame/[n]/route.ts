@@ -16,10 +16,11 @@ export async function GET(
   }
 
   const name = `ezgif-frame-${String(num).padStart(3, '0')}`
+  const avif = path.join(FRAME_DIR, `${name}.avif`)
   const webp = path.join(FRAME_DIR, `${name}.webp`)
   const png = path.join(FRAME_DIR, `${name}.png`)
   const jpg = path.join(FRAME_DIR, `${name}.jpg`)
-  const file = existsSync(webp) ? webp : existsSync(png) ? png : existsSync(jpg) ? jpg : null
+  const file = existsSync(avif) ? avif : existsSync(webp) ? webp : existsSync(png) ? png : existsSync(jpg) ? jpg : null
   if (!file) {
     return new Response('Not found', { status: 404 })
   }
@@ -27,11 +28,14 @@ export async function GET(
   const info = await stat(file)
   const webStream = Readable.toWeb(createReadStream(file)) as unknown as ReadableStream
 
+  const ext = file.split('.').pop()?.toLowerCase()
+  const contentType = ext === 'avif' ? 'image/avif' : ext === 'webp' ? 'image/webp' : ext === 'png' ? 'image/png' : 'image/jpeg'
+
   return new Response(webStream, {
     headers: {
-      'Content-Type': file.endsWith('.webp') ? 'image/webp' : file.endsWith('.png') ? 'image/png' : 'image/jpeg',
+      'Content-Type': contentType,
       'Content-Length': String(info.size),
-      'Cache-Control': 'public, max-age=86400',
+      'Cache-Control': 'public, max-age=31536000, immutable',
     },
   })
 }

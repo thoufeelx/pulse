@@ -16,7 +16,9 @@ interface WebhookPayload {
 }
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY
-const RESEND_FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'PULSE <alerts@pulse.example.com>'
+// Resend's sandbox sender works without domain verification; set RESEND_FROM_EMAIL
+// to a verified domain in production.
+const RESEND_FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'PULSE <onboarding@resend.dev>'
 const resend = RESEND_API_KEY ? new Resend(RESEND_API_KEY) : null
 
 interface AlertEmailData {

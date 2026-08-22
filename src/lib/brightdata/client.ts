@@ -49,7 +49,9 @@ export async function createScraper(url: string, description: string): Promise<C
 
 export async function runScraper(collectorId: string, url: string): Promise<ScraperRunResult[]> {
   console.log(`[BrightData] Running scraper ${collectorId} on: ${url}`)
-  const stdout = await runBdata(['scraper', 'run', collectorId, `"${url}"`, '--json'], 300000)
+  // Under load Bright Data can switch a realtime scrape to batch mode, which
+  // legitimately takes minutes — give it generous room.
+  const stdout = await runBdata(['scraper', 'run', collectorId, `"${url}"`, '--json'], 900000)
   const result = parseJsonOutput<ScraperRunResult[] | ScraperRunResult>(stdout)
   const items = Array.isArray(result) ? result : [result]
   console.log(`[BrightData] Got ${items.length} results`)
@@ -58,8 +60,40 @@ export async function runScraper(collectorId: string, url: string): Promise<Scra
 
 export async function healScraper(collectorId: string, description: string): Promise<{ status: string; message?: string }> {
   console.log(`[BrightData] Healing scraper ${collectorId}: ${description}`)
-  const stdout = await runBdata(['scraper', 'heal', collectorId, `"${description}"`, '--json'], 300000)
-  return parseJsonOutput(stdout)
+  // Bright Data runs one repair per collector at a time — an interrupted heal
+  // leaves a server-side job that answers 409 for a while. Retry through it.
+  //
+  // --auto-approve --auto-save: the AI repair pauses at an approval gate where
+  // the regenerated code must be ACCEPTED (via API) before it is assigned.
+  // Without these flags the CLI stalls at the gate forever, so PULSE accepts
+  // the healed code programmatically and polls through to done.
+  const MAX_ATTEMPTS = 3
+  const RETRY_DELAY_MS = 45_000
+  const HEAL_TIMEOUT_MS = 900_000 // full AI repair can legitimately take 10+ minutes
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      const stdout = await runBdata(
+        ['scraper', 'heal', collectorId, `"${description}"`, '--auto-approve', '--auto-save', '--json'],
+        HEAL_TIMEOUT_MS
+      )
+      return parseJsonOutput(stdout)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      const busy = /refactor job is still in progress|status:?\s*409/i.test(msg)
+      if (!busy || attempt === MAX_ATTEMPTS) {
+        if (busy) {
+          throw new Error(
+            `Bright Data reports an earlier repair still in progress for ${collectorId} (409). ` +
+            'Wait a few minutes and trigger healing again — the collector itself is unchanged.'
+          )
+        }
+        throw err
+      }
+      console.log(`[BrightData] Heal blocked by in-progress repair job (409) — retry ${attempt}/${MAX_ATTEMPTS - 1} in ${RETRY_DELAY_MS / 1000}s`)
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS))
+    }
+  }
+  throw new Error('Heal retries exhausted')
 }
 
 export async function approveScraper(collectorId: string, reject = false): Promise<{ status: string }> {

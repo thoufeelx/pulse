@@ -311,49 +311,82 @@ export async function googleSearchProducts(query: string): Promise<GoogleProduct
     return fallbackRetailerSearch(query)
   }
 
-  console.log(`[GOOGLE] Found ${offers.length} direct offers + ${carousel.length} shopping results, ${trusted.length} from trusted retailers`)
-  return trusted
+  // Thin Google-offer grids get topped up from direct retailer searches so the
+  // result set shows multiple retailers for the product together instead of
+  // whatever single source happened to answer this particular request.
+  const topUp: GoogleProductResult[] = []
+  if (trusted.length < 4) {
+    try {
+      const extra = await fallbackRetailerSearch(query)
+      const seenKeys = new Set(trusted.map((m) => `${m.name.toLowerCase()}|${m.retailer}`))
+      for (const item of extra) {
+        const key = `${item.name.toLowerCase()}|${item.retailer}`
+        if (seenKeys.has(key)) continue
+        seenKeys.add(key)
+        topUp.push(item)
+        if (trusted.length + topUp.length >= 12) break
+      }
+      if (topUp.length > 0) console.log(`[GOOGLE] Topped up ${topUp.length} listings from direct retailer search`)
+    } catch (error) {
+      console.warn('[GOOGLE] Retailer top-up failed:', error instanceof Error ? error.message : error)
+    }
+  }
+
+  // Deterministic ordering: identical inputs always render identically.
+  const finalResults = [...trusted, ...topUp]
+    .sort((a, b) => a.name.localeCompare(b.name) || a.retailer.localeCompare(b.retailer) || b.price - a.price)
+    .slice(0, 12)
+
+  console.log(`[GOOGLE] Found ${offers.length} direct offers + ${carousel.length} shopping results, ${finalResults.length} total from trusted retailers`)
+  return finalResults
 }
 
 async function fallbackRetailerSearch(query: string): Promise<GoogleProductResult[]> {
-  const results: GoogleProductResult[] = []
-  try {
-    const amazon = await liveSearchProducts(query, 'AMAZON')
-    for (const item of amazon) {
-      results.push({
-        name: item.name,
-        price: item.price,
-        currency: item.currency,
-        imageUrl: item.imageUrl,
-        retailer: 'Amazon',
-        retailerType: 'AMAZON',
-        productUrl: item.productUrl,
-        specs: parseSpecs(item.name),
-      })
+  // Query every supported marketplace concurrently and interleave the answers,
+  // so a slow or empty source never collapses the result set to one retailer.
+  const retailers = [
+    { type: 'AMAZON' as const, label: 'Amazon', fn: () => liveSearchProducts(query, 'AMAZON') },
+    { type: 'FLIPKART' as const, label: 'Flipkart', fn: () => liveSearchProducts(query, 'FLIPKART') },
+    { type: 'WEB' as const, label: 'Croma', fn: () => liveSearchProducts(query, 'WEB') },
+  ]
+
+  const settled = await Promise.allSettled(retailers.map(r => r.fn()))
+  const perRetailer: GoogleProductResult[][] = settled.map((r, i) => {
+    const meta = retailers[i]
+    if (r.status !== 'fulfilled') {
+      console.warn(`[GOOGLE] ${meta.label} fallback failed:`, r.status === 'rejected' ? String(r.reason) : 'unknown')
+      return []
     }
-  } catch (error) {
-    console.warn('[GOOGLE] Amazon fallback failed:', error instanceof Error ? error.message : error)
-  }
-  if (results.length === 0) {
-    try {
-      const flipkart = await liveSearchProducts(query, 'FLIPKART')
-      for (const item of flipkart) {
-        results.push({
-          name: item.name,
-          price: item.price,
-          currency: item.currency,
-          imageUrl: item.imageUrl,
-          retailer: 'Flipkart',
-          retailerType: 'FLIPKART',
-          productUrl: item.productUrl,
-          specs: parseSpecs(item.name),
-        })
+    return r.value.map((item) => ({
+      name: item.name,
+      price: item.price,
+      currency: item.currency,
+      imageUrl: item.imageUrl,
+      productUrl: item.productUrl,
+      retailer: meta.label,
+      retailerType: meta.type,
+      specs: parseSpecs(item.name),
+    }))
+  })
+
+  // Round-robin merge so the grid always reads as a genuine multi-retailer comparison.
+  const merged: GoogleProductResult[] = []
+  const seen = new Set<string>()
+  let idx = 0
+  while (merged.length < 12 && perRetailer.some((list) => idx < list.length)) {
+    for (const list of perRetailer) {
+      const item = list[idx]
+      if (!item) continue
+      const key = `${item.name.toLowerCase()}|${item.retailer}`
+      if (!seen.has(key)) {
+        seen.add(key)
+        merged.push(item)
+        if (merged.length >= 12) break
       }
-    } catch (error) {
-      console.warn('[GOOGLE] Flipkart fallback failed:', error instanceof Error ? error.message : error)
     }
+    idx++
   }
-  return results.slice(0, 12)
+  return merged
 }
 
 export async function searchOfferPrice(name: string, retailerDomain: string): Promise<number> {

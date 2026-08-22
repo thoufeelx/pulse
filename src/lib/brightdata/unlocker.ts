@@ -10,7 +10,7 @@ export interface LiveSearchResult {
   currency: string
   imageUrl?: string
   productUrl: string
-  source: 'AMAZON' | 'FLIPKART'
+  source: 'AMAZON' | 'FLIPKART' | 'WEB'
 }
 
 function cleanText(s: string): string {
@@ -89,21 +89,73 @@ function parseFlipkartHtml(html: string): LiveSearchResult[] {
   return results
 }
 
+function parseCromaHtml(html: string): LiveSearchResult[] {
+  const results: LiveSearchResult[] = []
+  const seen = new Set<string>()
+  // Croma uses product cards with data-pid
+  const chunks = html.split(/<div[^>]*class="[^"]*product[^"]*"/).slice(1)
+
+  for (const chunk of chunks) {
+    const pidMatch = chunk.match(/data-pid="([^"]+)"/)
+    const pid = pidMatch?.[1]
+    if (!pid || seen.has(pid)) continue
+
+    const nameMatch = chunk.match(/<h3[^>]*>([\s\S]*?)<\/h3>/) || chunk.match(/title="([^"]+)"/)
+    const name = cleanText(nameMatch?.[1] || '')
+    if (!name) continue
+
+    const priceMatch = chunk.match(/₹\s*([\d,]+(?:\.\d+)?)/) || chunk.match(/class="[^"]*price[^"]*"[^>]*>([\s\S]*?)<\/span>/)
+    const price = parseFloat((priceMatch?.[1] || '').replace(/[^\d.]/g, ''))
+    if (!price) continue
+
+    const imageMatch = chunk.match(/src="([^"]+)"/)
+    const urlMatch = chunk.match(/href="([^"]+)"/)
+
+    seen.add(pid)
+    results.push({
+      name,
+      brand: name.split(' ')[0],
+      price,
+      currency: 'INR',
+      imageUrl: imageMatch?.[1]?.startsWith('http') ? imageMatch[1] : undefined,
+      productUrl: urlMatch?.[1]?.startsWith('http') ? urlMatch[1] : `https://www.croma.com${urlMatch?.[1] || ''}`,
+      source: 'WEB',
+    })
+    if (results.length >= 12) break
+  }
+
+  return results
+}
+
 export async function scrapeHtml(url: string, extraArgs = ''): Promise<string> {
   const { stdout } = await execAsync(`bdata scrape "${url}" --format html ${extraArgs}`, { timeout: 90000, maxBuffer: 50 * 1024 * 1024 })
   return stdout
 }
 
-export async function liveSearchProducts(query: string, source: 'AMAZON' | 'FLIPKART' = 'AMAZON'): Promise<LiveSearchResult[]> {
+export async function liveSearchProducts(query: string, source: 'AMAZON' | 'FLIPKART' | 'WEB' = 'AMAZON'): Promise<LiveSearchResult[]> {
   const encoded = encodeURIComponent(query)
-  const url = source === 'AMAZON'
-    ? `https://www.amazon.in/s?k=${encoded}`
-    : `https://www.flipkart.com/search?q=${encoded}`
+  let url: string
+  let parser: (html: string) => LiveSearchResult[]
+  switch (source) {
+    case 'AMAZON':
+      url = `https://www.amazon.in/s?k=${encoded}`
+      parser = parseAmazonHtml
+      break
+    case 'FLIPKART':
+      url = `https://www.flipkart.com/search?q=${encoded}`
+      parser = parseFlipkartHtml
+      break
+    case 'WEB':
+    default:
+      url = `https://www.croma.com/search?q=${encoded}`
+      parser = parseCromaHtml
+      break
+  }
 
   console.log(`[SEARCH] ${source} query: "${query}"`)
   const stdout = await scrapeHtml(url)
 
-  const results = source === 'AMAZON' ? parseAmazonHtml(stdout) : parseFlipkartHtml(stdout)
+  const results = parser(stdout)
   console.log(`[SEARCH] ${source} found ${results.length} products`)
   return results
 }

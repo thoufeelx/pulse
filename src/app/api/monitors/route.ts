@@ -8,6 +8,7 @@ import { resolveProductUrl } from '@/lib/brightdata/google-search'
 import { scrapeProductDetails } from '@/lib/brightdata/details'
 import { buildRetailerSearchUrl, classifyRetailer } from '@/lib/retailers'
 import { validateAndNormalizeObservation, getPreviousObservation } from '@/lib/validation/engine'
+import { LAB_MONITOR_NAME } from '@/lib/lab/pipeline'
 import type { SourceType } from '@/types'
 
 interface MonitorRow {
@@ -78,10 +79,13 @@ async function persistValidatedObservation(
 }
 
 export async function GET() {
-  const { data: monitors, error } = await supabase
+  const { data: allMonitors, error } = await supabase
     .from('monitors')
     .select('*, products(*), product_variants(*), monitor_sources(*, scraper_collectors(*))')
     .order('created_at', { ascending: false })
+
+  // The Lab's infrastructure monitor is not a user monitor — keep it out of the list
+  const monitors = (allMonitors ?? []).filter((m: MonitorRow) => m.name !== LAB_MONITOR_NAME)
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!monitors || monitors.length === 0) return NextResponse.json([])

@@ -45,12 +45,13 @@ test.describe('Master judge journey', () => {
     await expect(page.locator('.stat').first()).toBeVisible()
   })
 
-  test('resilience lab page renders three-panel layout', async ({ page }) => {
+  test('resilience lab page renders console + pipeline layout', async ({ page }) => {
     await page.goto('/lab')
     await expect(page.locator('.lab-title')).toContainText('Break It')
-    await expect(page.locator('.panel-tag').nth(0)).toHaveText('PRODUCTION COLLECTOR')
-    await expect(page.locator('.panel-tag').nth(1)).toHaveText('TEST MUTATION')
-    await expect(page.locator('.panel-tag').nth(2)).toHaveText('EXECUTION TRACE')
+    await expect(page.locator('.panel-tag').nth(0)).toHaveText('LIVE EXTRACTION')
+    await expect(page.locator('.panel-tag').nth(1)).toHaveText('EDIT THE EXTRACTION · RUN')
+    await expect(page.locator('.panel-tag').nth(2)).toHaveText('PRODUCTION COLLECTOR')
+    await expect(page.locator('.panel-tag').nth(3)).toHaveText('EXECUTION TRACE')
     await expect(page.locator('.seg button', { hasText: 'AMAZON' })).toBeVisible()
   })
 })

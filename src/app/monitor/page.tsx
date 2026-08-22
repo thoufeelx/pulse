@@ -39,27 +39,31 @@ function MonitorSearch() {
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const reqIdRef = useRef(0)
 
   const handleSearch = useCallback(async (q: string) => {
     const queryTrim = q.trim()
     if (!queryTrim) return
+    const reqId = ++reqIdRef.current
     setLoading(true)
     setError(null)
-    setSearched(false)
-    setResults([])
     try {
       const res = await fetch(`/api/products?q=${encodeURIComponent(queryTrim)}`)
       const text = await res.text()
       let data: unknown = null
       try { data = text ? JSON.parse(text) : null } catch { data = null }
+      if (reqId !== reqIdRef.current) return
       if (!res.ok || !Array.isArray(data)) throw new Error('Search failed, please try again')
       setResults(data as SearchResult[])
     } catch (e) {
+      if (reqId !== reqIdRef.current) return
       setError(e instanceof Error ? e.message : 'Search failed, please try again')
       setResults([])
     } finally {
-      setSearched(true)
-      setLoading(false)
+      if (reqId === reqIdRef.current) {
+        setSearched(true)
+        setLoading(false)
+      }
     }
   }, [])
 
@@ -100,9 +104,14 @@ function MonitorSearch() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!query.trim()) return
-    router.push(`/monitor?q=${encodeURIComponent(query.trim())}`)
-    handleSearch(query)
+    const q = query.trim()
+    if (!q) return
+    // The URL-driven effect owns fetching. Only fetch directly when the URL
+    // would not change (same query), otherwise we fire two concurrent requests
+    // and the slower one overwrites the results with a different retailer set.
+    const current = searchParams.get('q') || ''
+    router.push(`/monitor?q=${encodeURIComponent(q)}`)
+    if (current === q) handleSearch(q)
   }
 
   return (
@@ -136,7 +145,7 @@ function MonitorSearch() {
               ref={inputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search any product… e.g. Samsung S25 Ultra"
+              placeholder="Search any product… e.g. Samsung Galaxy S26 Ultra"
               aria-label="Search product to monitor"
               autoFocus
             />
@@ -268,6 +277,7 @@ const CSS = `
   position:absolute;
   inset:0;
   background:
+    radial-gradient(ellipse 80% 55% at 50% 8%, rgba(255,59,59,0.1), transparent 55%),
     radial-gradient(ellipse 90% 70% at 50% 30%, transparent 0%, rgba(0,0,0,0.55) 75%, #000 100%),
     linear-gradient(to bottom, rgba(0,0,0,0.72), rgba(0,0,0,0.62) 40%, rgba(0,0,0,0.88) 100%);
 }

@@ -108,3 +108,14 @@ export function generateHealingDescription(validationResult: ValidationResult): 
   if (validationResult.warnings.length > 0) parts.push(`Warnings: ${validationResult.warnings.join('; ')}`)
   return parts.join(' | ') || 'Unknown extraction failure'
 }
+
+// Full prompt for Bright Data's AI repair. Constrains it to restore extraction
+// WITHOUT changing the output schema — otherwise the healed data could never
+// pass the same validation gate.
+export function buildHealPrompt(failureReason: string): string {
+  return (
+    `${failureReason}. Fix the broken selector(s) only. REQUIRED output contract per listing: ` +
+    'product_name (string), price (positive number, INR), availability (string), image_url (string), product_url (string). ' +
+    'Do not rename, nest or remove these fields.'
+  )
+}

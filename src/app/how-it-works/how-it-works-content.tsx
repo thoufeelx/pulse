@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { PRODUCTION_COLLECTORS } from '@/lib/brightdata/collectors'
+
+const shortId = (id: string) => `${id.slice(0, 6)}…${id.slice(-4)}`
 
 const STEPS = [
   {
@@ -105,10 +108,11 @@ const CSS = `
 const PANELS: Record<string, { title: string; rows: [string, string, 'ok' | 'bad'][] }> = {
   collect: {
     title: 'SOURCE REGISTRY',
+    // Real production collector IDs — same constants the pipeline and Lab use
     rows: [
-      ['amazon.in', 'collector c_mszq…893nw', 'ok'],
-      ['flipkart.com', 'collector c_mszq…9oz', 'ok'],
-      ['open web', 'unlocker fallback', 'ok'],
+      ['amazon.in', `collector ${shortId(PRODUCTION_COLLECTORS.AMAZON)}`, 'ok'],
+      ['flipkart.com', `collector ${shortId(PRODUCTION_COLLECTORS.FLIPKART)}`, 'ok'],
+      ['open web', `collector ${shortId(PRODUCTION_COLLECTORS.WEB)}`, 'ok'],
     ],
   },
   validate: {
@@ -182,7 +186,72 @@ export default function HowItWorksContent() {
     if (observedRef.current) {
       observedRef.current.querySelectorAll<HTMLElement>('.hiw-step[id]').forEach((el) => observer.observe(el))
     }
-    return () => observer.disconnect()
+
+    // Step-by-step pacing: one gesture advances exactly one chapter (smooth,
+    // locked while gliding); native scrolling takes over at the intro, between
+    // the last step and the closing CTA, and on touch/reduced-motion devices.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return () => observer.disconnect()
+    }
+
+    let lockedUntil = 0
+    let accum = 0
+    let releaseAccum = 0
+    const THRESHOLD = 140 // one deliberate gesture per chapter — light scrolls never skip
+    const RELEASE_AFTER = 300 // extra push at the last step frees native scrolling
+
+    const stepEls = () => Array.from(document.querySelectorAll<HTMLElement>('.hiw-step[id]'))
+
+    const currentIndex = (): number => {
+      const els = stepEls()
+      if (!els.length) return -1
+      const mid = window.scrollY + window.innerHeight * 0.45
+      let best = 0
+      let bestDist = Infinity
+      els.forEach((el, i) => {
+        const center = el.offsetTop + el.offsetHeight / 2
+        const dist = Math.abs(center - mid)
+        if (dist < bestDist) { bestDist = dist; best = i }
+      })
+      return best
+    }
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.defaultPrevented) return
+      const els = stepEls()
+      if (!els.length) return
+      if (Date.now() < lockedUntil) { e.preventDefault(); accum = 0; return }
+
+      const cur = currentIndex()
+      const delta = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaY
+      accum += delta
+
+      // Native escape hatches: scrolling up from the first step returns to the
+      // intro; holding down at the last step releases into the closing CTA.
+      if (cur <= 0 && accum < 0) { accum = 0; return }
+      if (cur >= els.length - 1 && accum > 0) {
+        releaseAccum += delta
+        if (releaseAccum > RELEASE_AFTER) { accum = 0; releaseAccum = 0; return }
+        e.preventDefault()
+        return
+      }
+      releaseAccum = 0
+
+      if (Math.abs(accum) < THRESHOLD) { e.preventDefault(); return }
+
+      const target = cur + (accum > 0 ? 1 : -1)
+      accum = 0
+      if (target < 0 || target >= els.length) return
+      e.preventDefault()
+      lockedUntil = Date.now() + 1050 // hold the chapter on screen while it glides
+      els[target].scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+
+    window.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('wheel', onWheel)
+    }
   }, [])
 
   return (
