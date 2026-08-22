@@ -13,9 +13,9 @@ const TITLE_FADE_IN_END = 0.32
 const TITLE_FADE_OUT_START = 0.36
 const TITLE_FADE_OUT_END = 0.42
 const BOX_REVEAL_AT = 0.82
-const BOX_EXIT_AT = 0.86
-const BOX_NEXT_AT = 0.92
-const BOX_DISMISS_AT = 0.97
+const BOX_EXIT_AT = 0.90
+const BOX_NEXT_AT = 0.945
+const BOX_DISMISS_AT = 0.975
 
 const SUGGESTED_SEARCHES = [
   'Samsung Galaxy S25 Ultra',
@@ -132,17 +132,25 @@ const CSS = `
 /* Bridge line between problem and solution chapters */
 .ph-bridge{
   position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
-  text-align:center;
   pointer-events:none;
 }
+.ph-bridge-cols{
+  display:flex;justify-content:center;align-items:flex-start;
+  gap:clamp(48px,9vw,160px);
+}
+.ph-bridge-col{display:flex;flex-direction:column;text-align:left;}
+.ph-bridge-col.right{text-align:right;}
 .ph-bridge span{
   font-family:var(--font-poppins),'Poppins',sans-serif;
   font-weight:700;
-  font-size:clamp(22px,2.6vw,44px);
-  letter-spacing:-0.3px;
+  font-size:clamp(30px,4.4vw,80px);
+  line-height:1.06;
+  letter-spacing:-0.5px;
   color:var(--ph-text);
   text-transform:uppercase;
 }
+.ph-bridge span.dim{color:rgba(255,255,255,.32);}
+.ph-bridge span.accent{color:#ff1a1a;}
 .ph-headline-sub{font-family:var(--font-inter),'Inter',sans-serif;font-size:clamp(13px,1vw,17px);line-height:1.7;color:var(--ph-muted);font-weight:400;max-width:clamp(220px,22vw,400px);margin-top:clamp(16px,1.5vw,24px);letter-spacing:0;text-align:justify;}
 .ph-hero-row{display:flex;align-items:flex-end;justify-content:space-between;gap:clamp(30px,3vw,60px);}
 .ph-section{position:absolute;left:0;right:0;top:50%;transform:translateY(calc(-50% + 40px));}
@@ -234,23 +242,21 @@ const CSS = `
   text-transform:uppercase;
   color:#fff;
   margin:0;
-  transform:translateX(-130%);
+  transform:translateX(-130%) perspective(900px) rotateY(24deg);
   opacity:0;
   transition:transform .6s cubic-bezier(.22,1,.36,1), opacity .5s ease;
 }
-.ph-how.show .ph-how-word{transform:translateX(0); opacity:1; transition-delay:.05s;}
-.ph-how.exit .ph-how-word,.ph-how.next .ph-how-word{transform:translateX(-130%); opacity:0;}
+.ph-how.show .ph-how-word{transform:translateX(0) perspective(900px) rotateY(0deg); opacity:1; transition-delay:.05s;}
+.ph-how.exit .ph-how-word,.ph-how.next .ph-how-word{transform:translateX(-130%) perspective(900px) rotateY(24deg); opacity:0;}
 .ph-how-word .red{color:#ff1a1a;}
-.ph-how-right{flex:0 0 auto; width:clamp(340px,40vw,540px); display:flex; flex-direction:column; gap:clamp(12px,1.2vw,16px); padding:clamp(28px,4vw,64px) 0; transform:translateX(130%); opacity:0; transition:transform .6s cubic-bezier(.22,1,.36,1), opacity .5s ease;}
+.ph-how-right{flex:0 0 auto; width:clamp(340px,40vw,540px); display:flex; flex-direction:column; gap:clamp(12px,1.2vw,16px); padding:clamp(28px,4vw,64px) 0; transform:translateX(130%); opacity:0; transition:transform .6s cubic-bezier(.22,1,.36,1), opacity .5s ease; perspective:1000px;}
 .ph-how.show .ph-how-right{transform:translateX(0); opacity:1; transition-delay:.12s;}
 .ph-how.exit .ph-how-right,.ph-how.next .ph-how-right{transform:translateX(130%); opacity:0; visibility:hidden;}
-.ph-how-step{display:flex; gap:clamp(10px,1vw,16px); opacity:0; transform:translateY(14px); transition:opacity .55s cubic-bezier(.22,1,.36,1), transform .55s cubic-bezier(.22,1,.36,1);}
-.ph-how.show .ph-how-step{opacity:1; transform:translateY(0);}
-.ph-how.show .ph-how-step:nth-child(1){transition-delay:.18s}
-.ph-how.show .ph-how-step:nth-child(2){transition-delay:.26s}
-.ph-how.show .ph-how-step:nth-child(3){transition-delay:.34s}
-.ph-how.show .ph-how-step:nth-child(4){transition-delay:.42s}
-.ph-how.show .ph-how-step:nth-child(5){transition-delay:.50s}
+.ph-how-step{display:flex; gap:clamp(10px,1vw,16px); opacity:0; transform:translateY(14px); transition:opacity .5s cubic-bezier(.22,1,.36,1), transform .5s cubic-bezier(.22,1,.36,1);}
+.ph-how.show .ph-how-step{opacity:.16; transform:translateY(10px);}
+.ph-how.show .ph-how-step.seen{opacity:.55; transform:translateY(0);}
+.ph-how.show .ph-how-step.cur{opacity:1; transform:translateY(0) translateZ(28px);}
+.ph-how.show .ph-how-step.cur .num{color:var(--ph-green); text-shadow:0 0 14px rgba(46,229,107,.65);}
 .ph-how-step .num{
   flex:none;
   font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
@@ -323,8 +329,7 @@ const CSS = `
 
 /* Final frame overlay — instant, no fade */
 .ph-final{
-  position:fixed;
-  inset:0;
+  position:fixed;  inset:0;
   z-index:8;
   background:#000;
   overflow:hidden;
@@ -461,6 +466,76 @@ const CSS = `
   color:#fff;
 }
 
+/* Final-frame spider — hangs beside the search bar, leans toward the cursor */
+.ph-spider-par{
+  position:absolute;
+  top:0;right:clamp(3%,6vw,9%);
+  width:250px;height:54vh;
+  transform:translate(var(--par-x,0px),var(--par-y,0px));
+  transition:transform .25s ease-out;
+  z-index:1;
+  pointer-events:none;
+}
+.ph-spider-rig{
+  position:relative;
+  width:100%;height:100%;
+  animation:ph-spider-descend 2.4s cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes ph-spider-descend{
+  from{transform:translateY(-110%);}
+  to{transform:translateY(0);}
+}
+.ph-spider-thread{
+  position:absolute;
+  left:50%;top:0;
+  width:1px;height:calc(100% - 96px);
+  background:linear-gradient(to bottom,rgba(255,255,255,0) 0%,rgba(255,255,255,.34) 12%,rgba(255,255,255,.28) 82%,rgba(255,26,26,.5) 100%);
+}
+.ph-spider{
+  position:absolute;
+  left:50%;bottom:0;
+  width:236px;height:auto;
+  margin-left:-118px;
+  transform-origin:50% 8%;
+  filter:drop-shadow(0 14px 34px rgba(255,26,26,.22)) drop-shadow(0 0 2px rgba(255,255,255,.08));
+  animation:ph-spider-bob 5.6s ease-in-out infinite alternate;
+}
+@keyframes ph-spider-bob{
+  from{transform:rotate(-1.6deg) translateY(0);}
+  to{transform:rotate(1.6deg) translateY(12px);}
+}
+.ph-spider .leg{
+  fill:none;
+  stroke:#16161a;
+  stroke-width:6.5;
+  stroke-linecap:round;
+}
+.ph-spider .leg.l1,.ph-spider .leg.r1{transform-origin:var(--lo,110px 60px);animation:ph-leg-front 3.8s ease-in-out infinite alternate;}
+.ph-spider .leg.l1{--lo:96px 60px;}
+.ph-spider .leg.r1{--lo:124px 60px;}
+@keyframes ph-leg-front{
+  from{transform:rotate(-3.5deg);}
+  to{transform:rotate(3.5deg);}
+}
+
+/* Search bar heartbeat — the PULSE in the product */
+.ph-final .ph-search{animation:ph-search-beat 3.2s ease-in-out infinite;}
+@keyframes ph-search-beat{
+  0%,100%{box-shadow:0 0 0 rgba(255,59,59,0), inset 0 0 0 rgba(255,59,59,0);}
+  42%{box-shadow:0 0 26px rgba(255,59,59,0.16), inset 0 0 0 rgba(255,59,59,0);}
+  50%{box-shadow:0 0 38px rgba(255,59,59,0.24), inset 0 0 18px rgba(255,59,59,0.05);}
+  58%{box-shadow:0 0 26px rgba(255,59,59,0.16), inset 0 0 0 rgba(255,59,59,0);}
+}
+@media (max-width:900px){
+  .ph-spider-par{display:none;}
+}
+@media (prefers-reduced-motion: reduce){
+  .ph-spider-rig{animation:none;}
+  .ph-spider{animation:none;}
+  .ph-spider .leg.l1,.ph-spider .leg.r1{animation:none;}
+  .ph-final .ph-search{animation:none;}
+}
+
 /* Portrait lock overlay */
 .ph-portrait-lock{
   position:fixed;inset:0;z-index:1000;
@@ -485,6 +560,8 @@ export default function HeroOverlay() {
   const [secondRevealed, setSecondRevealed] = useState(false)
   const howPhaseRef = useRef<'hidden' | 'show' | 'exit' | 'next' | 'dismiss'>('hidden')
   const [howPhase, setHowPhase] = useState<'hidden' | 'show' | 'exit' | 'next' | 'dismiss'>('hidden')
+  const howStepRef = useRef(-1)
+  const [howStep, setHowStep] = useState(-1)
   const [wallOpacity, setWallOpacity] = useState(0)
   const [textOpacity, setTextOpacity] = useState(0)
   const [titleOpacity, setTitleOpacity] = useState(0)
@@ -492,6 +569,7 @@ export default function HeroOverlay() {
   const [isPortraitMobile, setIsPortraitMobile] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
+  const spiderRef = useRef<HTMLDivElement>(null)
 
   const goToMonitor = (q?: string) => {
     const query = (q ?? searchQuery).trim()
@@ -575,6 +653,20 @@ export default function HeroOverlay() {
           setHowPhase(phase)
         }
 
+        // Progressive step reveal inside the HOW chapter: each scroll slice
+        // activates the next step, so fast scrolling still walks through 01→05.
+        let stepIdx = -1
+        if (phase === 'show') {
+          const sub = (progress - BOX_REVEAL_AT) / (BOX_EXIT_AT - BOX_REVEAL_AT)
+          stepIdx = Math.max(0, Math.min(HOW_STEPS.length - 1, Math.floor(sub * (HOW_STEPS.length + 1))))
+        } else if (phase === 'exit' || phase === 'next' || phase === 'dismiss') {
+          stepIdx = HOW_STEPS.length
+        }
+        if (stepIdx !== howStepRef.current) {
+          howStepRef.current = stepIdx
+          setHowStep(stepIdx)
+        }
+
         // Wall + text fade tied to scroll position (0.86 -> 0.92 -> 0.97),
         // so there is never a black gap no matter how fast the user scrolls
         const wallT = Math.max(0, Math.min(1, (progress - BOX_EXIT_AT) / (BOX_NEXT_AT - BOX_EXIT_AT)))
@@ -616,7 +708,8 @@ export default function HeroOverlay() {
     if (label === 'Home') {
       scrollToTop()
     } else if (label === 'How It Works') {
-      window.location.href = '/how-it-works'
+      const max = document.documentElement.scrollHeight - window.innerHeight
+      window.scrollTo({ top: max * (BOX_REVEAL_AT + 0.012), behavior: 'smooth' })
     } else if (label === 'Monitors' || label === 'History') {
       window.location.href = '/monitors'
     } else if (label === 'Observatory') {
@@ -628,6 +721,28 @@ export default function HeroOverlay() {
       window.scrollTo({ top: max, behavior: 'smooth' })
     }
   }
+
+  // Spider parallax — the final-frame spider leans toward the cursor.
+  useEffect(() => {
+    if (howPhase !== 'dismiss' || isPortraitMobile) return
+    let raf = 0
+    const onMove = (e: MouseEvent) => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        const el = spiderRef.current
+        if (!el) return
+        const nx = (e.clientX / window.innerWidth - 0.5) * 2
+        const ny = (e.clientY / window.innerHeight - 0.5) * 2
+        el.style.setProperty('--par-x', `${(nx * 18).toFixed(1)}px`)
+        el.style.setProperty('--par-y', `${(ny * 12).toFixed(1)}px`)
+      })
+    }
+    window.addEventListener('mousemove', onMove)
+    return () => {
+      window.removeEventListener('mousemove', onMove)
+      cancelAnimationFrame(raf)
+    }
+  }, [howPhase, isPortraitMobile])
 
   if (isPortraitMobile) {
     return (
@@ -721,7 +836,7 @@ export default function HeroOverlay() {
 
                 <div className="ph-break-panel">
                   <div className="bp-title"><span className="bp-dot" />LIVE EXTRACTION</div>
-                  <div className="bp-row"><span>product_name</span><span>"Samsung Galaxy S25 Ultra"</span></div>
+                  <div className="bp-row"><span>product_name</span><span>"xxxx xxxx xxxx"</span></div>
                   <div className="bp-row"><span>price</span><span className="bp-bad">— NOT FOUND</span></div>
                   <div className="bp-row"><span>selector</span><span className="bp-bad">.a-price-whole × GONE</span></div>
                   <div className="bp-row"><span>status</span><span className="bp-bad">UNUSABLE DATA</span></div>
@@ -733,7 +848,18 @@ export default function HeroOverlay() {
           {/* Bridge — the pivot line between problem and solution */}
           <div className="ph-bridge">
             <div className={bridgeRevealCls()}>
-              <span>THIS IS WHERE PULSE COMES IN.</span>
+              <div className="ph-bridge-cols">
+                <div className="ph-bridge-col">
+                  <span>THIS</span>
+                  <span>IS</span>
+                  <span>WHERE</span>
+                </div>
+                <div className="ph-bridge-col right">
+                  <span className="dim">PULSE</span>
+                  <span className="dim">COMES</span>
+                  <span className="accent">IN.</span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -764,18 +890,6 @@ export default function HeroOverlay() {
                 </div>
               </div>
             </div>
-
-            <div className={secondRevealCls()} style={{ transitionDelay: '240ms' }}>
-              <div className="ph-verify">
-                <div className="ph-eyebrow-green">| &nbsp;PULSE VERIFIES&nbsp; |</div>
-                <div className="ph-verify-checks">
-                  <span>schema ✓</span>
-                  <span>currency ✓</span>
-                  <span>availability ✓</span>
-                  <span>anomaly ✓</span>
-                </div>
-              </div>
-            </div>
           </div>
         </main>
 
@@ -789,6 +903,55 @@ export default function HeroOverlay() {
       {howPhase === 'dismiss' && (
         <div className="ph-final" aria-hidden={false}>
           <img src="/last.jpeg" alt="" draggable={false} />
+          <div className="ph-spider-par" ref={spiderRef} aria-hidden="true">
+            <div className="ph-spider-rig">
+              <div className="ph-spider-thread" />
+              <svg className="ph-spider" viewBox="0 0 220 190">
+                <defs>
+                  <radialGradient id="sp-body" cx="50%" cy="38%" r="70%">
+                    <stop offset="0%" stopColor="#1a1a1c" />
+                    <stop offset="55%" stopColor="#0b0b0d" />
+                    <stop offset="100%" stopColor="#000" />
+                  </radialGradient>
+                  <filter id="sp-glow" x="-80%" y="-80%" width="260%" height="260%">
+                    <feGaussianBlur stdDeviation="3.2" result="b" />
+                    <feMerge>
+                      <feMergeNode in="b" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                </defs>
+                {/* legs — red-banded, echoing the collector spider in the frames */}
+                <g className="sp-legs">
+                  <path className="leg l1" d="M96 60 C 66 42, 44 26, 28 36" />
+                  <path className="leg l2" d="M93 70 C 58 62, 34 54, 18 64" />
+                  <path className="leg l3" d="M94 82 C 60 88, 32 92, 16 106" />
+                  <path className="leg l4" d="M99 92 C 72 108, 50 124, 42 146" />
+                  <path className="leg r1" d="M124 60 C 154 42, 176 26, 192 36" />
+                  <path className="leg r2" d="M127 70 C 162 62, 186 54, 202 64" />
+                  <path className="leg r3" d="M126 82 C 160 88, 188 92, 204 106" />
+                  <path className="leg r4" d="M121 92 C 148 108, 170 124, 178 146" />
+                  <g fill="#ff1a1a" opacity="0.5">
+                    <circle cx="52" cy="31" r="1.8" /><circle cx="40" cy="59" r="1.8" />
+                    <circle cx="46" cy="91" r="1.8" /><circle cx="57" cy="119" r="1.8" />
+                    <circle cx="168" cy="31" r="1.8" /><circle cx="180" cy="59" r="1.8" />
+                    <circle cx="174" cy="91" r="1.8" /><circle cx="163" cy="119" r="1.8" />
+                  </g>
+                </g>
+                {/* body */}
+                <ellipse cx="110" cy="100" rx="36" ry="45" fill="url(#sp-body)" stroke="rgba(255,255,255,0.07)" strokeWidth="1" />
+                <circle cx="110" cy="56" r="19" fill="url(#sp-body)" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+                <ellipse cx="110" cy="104" rx="15" ry="24" fill="#ff1a1a" opacity="0.85" filter="url(#sp-glow)" />
+                <ellipse cx="110" cy="112" rx="6" ry="13" fill="#ff5c5c" opacity="0.9" filter="url(#sp-glow)" />
+                <g filter="url(#sp-glow)">
+                  <circle cx="102" cy="51" r="3.4" fill="#ff1a1a" />
+                  <circle cx="118" cy="51" r="3.4" fill="#ff1a1a" />
+                  <circle cx="105" cy="58" r="1.7" fill="#ff7d7d" />
+                  <circle cx="115" cy="58" r="1.7" fill="#ff7d7d" />
+                </g>
+              </svg>
+            </div>
+          </div>
           <div className="ph-final-bar">
             <div className="ph-final-title">PULSE</div>
             <form className="ph-search" onSubmit={(e) => { e.preventDefault(); goToMonitor() }}>
@@ -831,7 +994,7 @@ export default function HeroOverlay() {
           </div>
           <div className="ph-how-right">
             {HOW_STEPS.map((step, i) => (
-              <div className="ph-how-step" key={step.title}>
+              <div className={`ph-how-step${i < howStep ? ' seen' : ''}${i === howStep ? ' cur' : ''}`} key={step.title}>
                 <span className="num">0{i + 1}</span>
                 <div>
                   <h3>{step.title}</h3>

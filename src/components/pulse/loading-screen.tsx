@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { preloadAllFrames } from '@/lib/frames'
+import { preloadCriticalFrames, preloadAllFrames } from '@/lib/frames'
 
 const FALLBACK_MS = 15000
 
@@ -27,8 +27,11 @@ export default function LoadingScreen() {
     }
 
     const fallback = setTimeout(finish, FALLBACK_MS)
-    preloadAllFrames().then(() => {
-      setTimeout(finish, 400)
+    // Reveal as soon as the intro segment is decoded; the remaining frames
+    // stream in behind the animation while the user starts scrolling.
+    void preloadCriticalFrames().then(() => {
+      void preloadAllFrames()
+      setTimeout(finish, 300)
     })
 
     return () => clearTimeout(fallback)
