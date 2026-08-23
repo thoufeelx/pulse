@@ -53,3 +53,5 @@ lint-report.txt
 # local AI tooling (not for repo)
 .agents/
 .claude/
+
+.vercel
