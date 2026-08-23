@@ -2,20 +2,25 @@
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { LabEvent, LabSession } from '@/lib/lab/store'
-import type { StoreEdit, StoreField, StorePage } from '@/lib/store/types'
-import { renderFieldLines } from '@/lib/store/render'
+import type { StoreEdit, StoreField, StorePage, ResolvedField } from '@/lib/store/types'
+import { renderFieldLines, resolveView } from '@/lib/store/render'
+import { adviseEdit, worstAdvice } from '@/lib/validation/edit-advisor'
+import type { EditAdvice } from '@/lib/validation/rules'
 import PulseLine from '@/components/pulse/pulse-line'
 
 /**
  * PULSE MART — the store-mode Resilience Lab.
  *
- * Left panel: the product's ORIGINAL code lines. Right panel: the same lines
- * as they are served right now, editable in place. SAVE & INJECT publishes the
- * edits to the live storefront (the HTML really changes), Bright Data's
- * collector re-scrapes it, and the terminal narrates whatever reality returns.
+ * Left panel: the product's ORIGINAL card + code lines. Right panel: the SAME
+ * card and lines exactly as they are served right now, editable in place.
+ * SAVE & INJECT publishes the edits to the live storefront (the HTML really
+ * changes and STAYS changed through a live-proof window you can open in a new
+ * tab), Bright Data's collector re-scrapes it, and the terminal narrates
+ * whatever reality returns.
  */
 
 const ACTIVE = new Set(['CAPTURING_BASELINE', 'RUNNING', 'HEALING'])
+const TERMINAL = new Set(['HEALTHY_PASS', 'ANOMALY_DETECTED', 'RECOVERED', 'HEAL_FAILED'])
 
 const LEVEL_COLOR: Record<string, string> = {
   info: 'rgba(255,255,255,0.55)',
@@ -77,6 +82,46 @@ const CSS = `
 .pv-status{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:11.5px;font-weight:700;letter-spacing:1.4px;display:flex;align-items:center;gap:8px;}
 .pv-status .dot{width:9px;height:9px;border-radius:50%;background:currentColor;box-shadow:0 0 12px currentColor;animation:pulse-dot 1.4s ease-in-out infinite;}
 @keyframes pulse-dot{0%,100%{opacity:1;}50%{opacity:.25;}}
+.pv-delta{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:10.5px;letter-spacing:.8px;color:rgba(255,255,255,0.5);margin-top:6px;line-height:1.7;}
+.pv-delta b{color:#ffd58a;}
+.pv-price .pv-old{text-decoration:line-through;opacity:.4;font-size:.55em;font-weight:400;margin-right:10px;}
+
+/* MINI PRODUCT CARDS — the same card twice: pristine vs what is served now */
+.mc{border:1px solid rgba(255,255,255,0.09);background:#0a0c0d;border-radius:12px;padding:12px;display:flex;gap:13px;align-items:center;margin-bottom:12px;}
+.mc img,.mc .mc-fallback{width:76px;height:76px;object-fit:contain;background:#07090a;border-radius:9px;padding:5px;flex:none;font-size:30px;font-weight:800;color:rgba(255,255,255,0.18);display:flex;align-items:center;justify-content:center;}
+.mc-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px;}
+.mc-name{font-size:12.5px;font-weight:600;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+.mc-name .mc-old-inline{text-decoration:line-through;color:rgba(255,95,95,0.75);font-weight:400;margin-right:6px;}
+.mc-name .mc-new-inline{color:#7dd3a8;}
+.mc-price{font-family:var(--font-poppins),'Poppins',sans-serif;font-weight:700;font-size:17.5px;}
+.mc-price .mc-old{text-decoration:line-through;color:rgba(255,95,95,0.8);font-size:.68em;font-weight:400;margin-right:8px;}
+.mc-price .mc-new{color:#7dd3a8;}
+.mc-stock{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:9.5px;font-weight:700;letter-spacing:1.2px;display:inline-flex;align-items:center;gap:6px;text-transform:uppercase;}
+.mc-stock .dot{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor;flex:none;}
+.mc-stock.in{color:#7dd3a8;}
+.mc-stock.out{color:#ff8f8f;}
+.mc-stock.mid{color:#ffb84d;}
+.mc-removed{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:9.5px;font-weight:700;letter-spacing:1.2px;color:#ff8f8f;background:rgba(255,59,59,0.08);border:1px dashed rgba(255,59,59,0.4);border-radius:6px;padding:3px 8px;width:fit-content;}
+.mc-rev{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:9px;letter-spacing:1px;color:rgba(255,255,255,0.35);}
+
+/* EDIT ADVISOR — what the gate will say about a value BEFORE it is injected */
+.advise-chip{margin-top:8px;font-size:11px;line-height:1.6;border-radius:8px;padding:7px 11px;border:1px solid;animation:ev-in .25s ease;}
+.advise-chip b{display:block;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:8.5px;letter-spacing:1.4px;margin-bottom:3px;}
+.advise-chip .adv-detail{display:block;color:rgba(255,255,255,0.55);margin-top:3px;}
+.advise-chip.ok{border-color:rgba(125,211,168,0.4);background:rgba(125,211,168,0.07);color:#a9dfc0;}
+.advise-chip.caution{border-color:rgba(255,184,77,0.45);background:rgba(255,184,77,0.07);color:#ffd58a;}
+.advise-chip.danger{border-color:rgba(255,95,95,0.55);background:rgba(255,59,59,0.08);color:#ffb3b3;}
+.advise-chip.reject{border-color:rgba(255,59,59,0.75);background:rgba(255,59,59,0.12);color:#ff8f8f;}
+.advise-chip .adv-icon{margin-right:6px;}
+.inject-btn.hot{box-shadow:inset 0 0 0 2px rgba(255,184,77,0.65);}
+.inject-btn.hot:hover:not(:disabled){box-shadow:inset 0 0 0 2px rgba(255,184,77,0.65),0 0 30px rgba(255,59,59,0.5);}
+
+.stay-banner.proof{background:linear-gradient(90deg,rgba(125,211,168,0.16),rgba(125,211,168,0.06));border-color:rgba(125,211,168,0.55);}
+.stay-banner.proof b{color:#a7e8c6;}
+.stay-banner.proof span.txt{color:rgba(214,245,228,0.92);}
+.stay-banner.proof .clock{color:#7dd3a8;}
+.stay-banner.proof a{margin-left:auto;flex:none;}
+.stay-banner.proof .clock{margin-left:14px;}
 
 .panels{display:grid;grid-template-columns:minmax(320px,1fr) minmax(340px,1fr) minmax(300px,0.95fr);gap:14px;align-items:start;margin-bottom:16px;}
 @media(max-width:1240px){.panels{grid-template-columns:1fr 1fr;}.term-panel{grid-column:1/-1;}}
@@ -169,6 +214,57 @@ function statusMeta(s?: string) {
   return s ? STATUS_META[s] ?? null : null
 }
 
+function stockClass(text: string, dataValue: string): string {
+  if (/in stock/i.test(dataValue) || /in stock/i.test(text)) return 'mc-stock in'
+  if (/out of stock/i.test(dataValue) || /out of stock/i.test(text)) return 'mc-stock out'
+  return 'mc-stock mid'
+}
+
+/**
+ * The SAME product card rendered twice in the lab — pristine on the left,
+ * served-right-now on the right. Diffs are struck-through red → green so a
+ * normal user can SEE that the change is real, not narrated.
+ */
+function MiniCard({ v, page }: { v: Record<StoreField, ResolvedField>; page: StorePage }) {
+  const changed = (f: StoreField) => !v[f].removed && v[f].text !== v[f].original.text
+  return (
+    <div className="mc">
+      {page.image_url ? (
+        // eslint-disable-next-line @next/next/no-img-element -- local catalog asset
+        <img src={page.image_url} alt={page.name} />
+      ) : (
+        <div className="mc-fallback">{(page.name.trim()[0] || '·').toUpperCase()}</div>
+      )}
+      <div className="mc-body">
+        <span className="mc-rev">store rev {page.revision} · {page.edits.length === 0 ? 'pristine markup' : `${page.edits.length} operator edit(s) applied`}</span>
+        {v.name.removed ? (
+          <span className="mc-removed">PRODUCT NAME REMOVED FROM PAGE</span>
+        ) : (
+          <div className="mc-name">
+            {changed('name') && <span className="mc-old-inline">{v.name.original.text}</span>}
+            <span className={changed('name') ? 'mc-new-inline' : undefined}>{v.name.text}</span>
+          </div>
+        )}
+        {v.price.removed ? (
+          <span className="mc-removed">PRICE REMOVED FROM PAGE</span>
+        ) : (
+          <div className="mc-price">
+            {changed('price') && <span className="mc-old">{v.price.original.text}</span>}
+            <span className={changed('price') ? 'mc-new' : undefined}>{v.price.text}</span>
+          </div>
+        )}
+        {v.availability.removed ? (
+          <span className="mc-removed">STOCK STATUS REMOVED FROM PAGE</span>
+        ) : (
+          <span className={stockClass(v.availability.text, v.availability.dataValue)}>
+            <span className="dot" /> {v.availability.text}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function StoreLab() {
   const [pages, setPages] = useState<StorePage[]>([])
   const [pagesError, setPagesError] = useState<string | null>(null)
@@ -221,10 +317,12 @@ export function StoreLab() {
    * While Bright Data is repairing, the browser advances the state machine:
    * each tick asks the server to perform ONE cheap heal step. The repair job
    * itself lives inside Bright Data, so this works identically locally and on
-   * serverless.
+   * serverless. The same loop also closes an expired live-proof window.
    */
+  const pendingRestoreAt = session?.restoreAt ?? null
   useEffect(() => {
-    if (!session || !ACTIVE.has(session.status)) return
+    const proofPending = !!pendingRestoreAt && Date.parse(pendingRestoreAt) > Date.now()
+    if (!session || (!ACTIVE.has(session.status) && !proofPending)) return
     const t = setInterval(() => void poll(session.id), 1500)
     let stepping = false
     const step = async () => {
@@ -246,7 +344,17 @@ export function StoreLab() {
       clearInterval(t)
       clearInterval(s)
     }
-  }, [session?.id, session?.status, poll])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- drive the CURRENT session; re-arm on id/status/proof-window change
+  }, [session?.id, session?.status, pendingRestoreAt, poll])
+
+  /** Ticks once a second while the live-proof window counts down. */
+  const [, setNowTick] = useState(0)
+  const restoreAt = session?.restoreAt ?? null
+  useEffect(() => {
+    if (!restoreAt || Date.parse(restoreAt) <= Date.now()) return
+    const t = setInterval(() => setNowTick((n) => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [restoreAt])
 
   const lastStatus = session?.status
   useEffect(() => {
@@ -505,9 +613,11 @@ export function StoreLab() {
           cls: 'v-unverified',
           title: 'ANOMALY GATE — DISTRUSTED',
           lines: [
-            pct !== null
-              ? `The live page now says ₹${now?.toLocaleString('en-IN')} — a ${pct}% move against the verified baseline of ₹${base?.toLocaleString('en-IN')}, outside the >200% trust band.`
-              : session.recoveryNote ?? 'Change flagged by the anomaly detector.',
+            pct !== null && Number(pct) < 0
+              ? `The live page now says ₹${now?.toLocaleString('en-IN')} — a ${pct}% crash against the verified baseline of ₹${base?.toLocaleString('en-IN')}, inside the too-good-to-be-true band (−60%).`
+              : pct !== null
+                ? `The live page now says ₹${now?.toLocaleString('en-IN')} — a +${pct.replace('-', '')}% move against the verified baseline of ₹${base?.toLocaleString('en-IN')}, outside the +200% trust band.`
+                : session.recoveryNote ?? 'Change flagged by the anomaly detector.',
             'PULSE will not publish this without human verification.',
           ],
           link: session.slug ? `/pulse_store/p/${session.slug}` : '/pulse_store',
@@ -551,6 +661,33 @@ export function StoreLab() {
 
   const origLines = page ? renderFieldLines({ ...page, edits: [] }) : []
   const liveLines = page ? renderFieldLines(page) : []
+  const pristineView = page ? resolveView({ ...page, edits: [] }) : null
+  const liveView = page ? resolveView(page) : null
+
+  /** What the real gate will think of one armed edit — computed per keystroke. */
+  const adviceFor = (field: StoreField): EditAdvice | null => {
+    const e = armed[field]
+    if (!e || !session?.baseline) return null
+    const b = session.baseline.normalized
+    return adviseEdit(
+      { ...e, to: e.kind === 'REMOVE_NODE' ? undefined : inputs[field] },
+      { price: b.price, currency: b.currency, name: b.productName ?? page?.name ?? '', availability: b.availability }
+    )
+  }
+
+  const ADVICE_ICON: Record<EditAdvice['level'], string> = {
+    ok: '✓', caution: '⚠', danger: '⛔', reject: '✕',
+  }
+  const ADVICE_TITLE: Record<EditAdvice['level'], string> = {
+    ok: 'WITHIN RULES', caution: 'HEADS UP', danger: 'THE GATE WILL REACT', reject: 'FIX BEFORE INJECT',
+  }
+
+  /** Advice across every armed edit, and whether the CTA should look dangerous. */
+  const armedAdviceList = (['name', 'price', 'availability'] as StoreField[])
+    .map(adviceFor)
+    .filter((x): x is EditAdvice => !!x)
+  const harshest = worstAdvice(armedAdviceList)
+  const gateWillReact = !!harshest && (harshest.level === 'danger' || harshest.level === 'reject')
 
   return (
     <div className="sl-root">
@@ -633,20 +770,57 @@ export function StoreLab() {
 
       {session && page && session.baseline && (
         <>
-          {/* MONITOR CARD */}
-          <div className="pv-card">
-            <div className="pv-name">{session.baseline.normalized.productName}</div>
-            <div className="pv-price">
-              ₹{(liveCardPrice?.price ?? session.baseline.normalized.price).toLocaleString?.('en-IN')}
-              <small> {liveCardPrice?.currency ?? session.baseline.normalized.currency}</small>
-            </div>
-            {meta && (
-              <div className="pv-status" style={{ color: meta.color }}>
-                <span className="dot" /> {meta.label}
+          {/* MONITOR CARD — baseline vs what the collector scraped, side by side */}
+          {(() => {
+            const base = session.baseline.normalized
+            const scraped = session.healedPrice
+            const showDelta = TERMINAL.has(session.status) && scraped != null && scraped !== base.price
+            const pct = showDelta ? (((scraped! - base.price) / base.price) * 100).toFixed(2) : null
+            return (
+              <div className="pv-card">
+                <div>
+                  <div className="pv-name">{base.productName}</div>
+                  <div className="pv-delta">
+                    BASELINE ₹{base.price.toLocaleString('en-IN')}
+                    {showDelta ? (
+                      <>
+                        {' '}→ SCRAPED <b>₹{scraped!.toLocaleString('en-IN')}</b> ({Number(pct) > 0 ? '+' : ''}{pct}%)
+                        <br />The number above is what the collector REALLY read off the live page.
+                      </>
+                    ) : (
+                      <> · {base.availability.replaceAll('_', ' ')}</>
+                    )}
+                  </div>
+                </div>
+                <div className="pv-price">
+                  {showDelta && <span className="pv-old">₹{base.price.toLocaleString('en-IN')}</span>}
+                  ₹{(showDelta ? scraped! : base.price).toLocaleString('en-IN')}
+                  <small> {(liveCardPrice?.currency ?? base.currency)}</small>
+                </div>
+                {meta && (
+                  <div className="pv-status" style={{ color: meta.color }}>
+                    <span className="dot" /> {meta.label}
+                  </div>
+                )}
+                <PulseLine events={session.events.map((e: LabEvent) => ({ ts: Date.parse(e.ts) }))} />
               </div>
-            )}
-            <PulseLine events={session.events.map((e: LabEvent) => ({ ts: Date.parse(e.ts) }))} />
-          </div>
+            )
+          })()}
+
+          {/* LIVE PROOF WINDOW — the edit is genuinely on the store right now */}
+          {session.restoreAt && Date.parse(session.restoreAt) > Date.now() && (
+            <div className="stay-banner proof" role="status">
+              <span style={{ fontSize: 17 }}>🔎</span>
+              <span className="txt">
+                <b>LIVE PROOF WINDOW.</b> Your edit is really served on our storefront at this exact moment —
+                open it in a new tab and check with your own eyes. It restores to pristine automatically.
+              </span>
+              <a className="sl-storelink" href={`/pulse_store/p/${session.slug}`} target="_blank" rel="noreferrer" style={{ marginTop: 0 }}>
+                OPEN THE STORE ↗
+              </a>
+              <span className="clock">{Math.max(0, Math.ceil((Date.parse(session.restoreAt) - Date.now()) / 1000))}s</span>
+            </div>
+          )}
 
           {verdict && (
             <div className={`verdict ${verdict.cls}`}>
@@ -704,11 +878,14 @@ export function StoreLab() {
           )}
 
           <div className="panels">
-            {/* LEFT — ORIGINAL CODE */}
+            {/* LEFT — ORIGINAL CARD + CODE */}
             <div className="panel">
               <div className="panel-head">
-                <span className="panel-tag">ORIGINAL CODE · PRISTINE TEMPLATE</span>
+                <span className="panel-tag">ORIGINAL · WHAT THE COLLECTOR LEARNED</span>
               </div>
+              {pristineView && page && (
+                <MiniCard v={resolveView({ ...page, edits: [] })} page={{ ...page, edits: [], revision: 1 }} />
+              )}
               {origLines.map((l, i) => (
                 <div className="code-line orig" key={l.field}>
                   <span className="ln">{String(i + 1).padStart(2, '0')}</span>
@@ -717,16 +894,17 @@ export function StoreLab() {
                 </div>
               ))}
               <div className="empty-note" style={{ marginTop: 10 }}>
-                These lines are what the pristine storefront serves — and what the collector was built to read.
+                This card and markup are the pristine template — the exact bytes the collector was verified against.
               </div>
             </div>
 
-            {/* RIGHT — LIVE EDITABLE CODE */}
+            {/* RIGHT — LIVE CARD + EDITABLE CODE */}
             <div className="panel">
               <div className="panel-head">
-                <span className="panel-tag">LIVE CODE · EDITABLE</span>
+                <span className="panel-tag">LIVE · WHAT IS SERVED RIGHT NOW</span>
                 <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 9.5, letterSpacing: 1, color: '#7dd3a8' }}>SERVED NOW · REV {page.revision}</span>
               </div>
+              {liveView && <MiniCard v={liveView} page={page} />}
               {liveLines.map((l, i) => {
                 const changed = l.html !== origLines[i]?.html
                 const a = armed[l.field]
@@ -760,9 +938,21 @@ export function StoreLab() {
                             onChange={(e) => setInputs((s) => ({ ...s, [l.field]: e.target.value }))}
                           />
                         )}
-                        {a.kind === 'REMOVE_NODE' && <span className="pending-desc" style={{ marginTop: 0 }}>element will be removed from the live page</span>}
-                      </div>
-                    )}
+                    {a.kind === 'REMOVE_NODE' && <span className="pending-desc" style={{ marginTop: 0 }}>element will be removed from the live page</span>}
+                      {(() => {
+                        const adv = adviceFor(l.field)
+                        if (!adv) return null
+                        return (
+                          <div className={`advise-chip ${adv.level}`}>
+                            <b><span className="adv-icon">{ADVICE_ICON[adv.level]}</span>{ADVICE_TITLE[adv.level]}</b>
+                            {adv.headline}
+                            {adv.detail && <span className="adv-detail">{adv.detail}</span>}
+                          </div>
+                        )
+                      })()}
+                    </div>
+                  )}
+                )
                   </div>
                 )
               })}
@@ -771,10 +961,26 @@ export function StoreLab() {
                 if (!edits) return null
                 return <div className="pending-desc">ARMED → {edits.map((e) => `${e.kind === 'REMOVE_NODE' ? 'remove' : e.kind === 'CLASS_RENAME' ? `rename class of` : 'rewrite'} ${FIELD_LABEL[e.field]}${e.to ? ` to "${e.to}"` : ''}`).join(' · ')}</div>
               })()}
-              <button className="inject-btn" disabled={busy || !collectEdits()} onClick={() => void inject()}>
-                {injecting ? 'Publishing…' : session.status === 'HEALING' ? 'Bright Data healing in progress…' : 'SAVE & INJECT ▸'}
+              {harshest && harshest.level !== 'ok' && (
+                <div className={`advise-chip ${harshest.level}`} style={{ marginTop: 10 }}>
+                  <b><span className="adv-icon">{ADVICE_ICON[harshest.level]}</span>{ADVICE_TITLE[harshest.level]}</b>
+                  {armedAdviceList
+                    .filter((x) => x.level !== 'ok')
+                    .map((x, i) => (
+                      <span key={i} style={{ display: 'block' }}>· {x.headline}</span>
+                    ))}
+                </div>
+              )}
+              <button className={`inject-btn${gateWillReact ? ' hot' : ''}`} disabled={busy || !collectEdits()} onClick={() => void inject()}>
+                {injecting ? 'Publishing…' : session.status === 'HEALING' ? 'Bright Data healing in progress…' : gateWillReact ? 'SAVE & INJECT ▸ (REALITY DECIDES)' : 'SAVE & INJECT ▸'}
               </button>
-              <button className="reset-btn" disabled={busy} onClick={() => void reset()}>RESTORE PRISTINE STORE</button>
+              <button
+                className="reset-btn"
+                disabled={starting || injecting || (!!session && ACTIVE.has(session.status))}
+                onClick={() => void reset()}
+              >
+                {session.restoreAt ? 'END PROOF WINDOW · RESTORE PRISTINE STORE' : 'RESTORE PRISTINE STORE'}
+              </button>
             </div>
 
             {/* TERMINAL */}

@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { getStorePage, seedStoreFromCatalog } from '@/lib/store/service'
 import { resolveView, formatMoney } from '@/lib/store/render'
+import { absolutizeWith, getSiteOrigin } from '@/lib/store/origin'
 import { StoreChrome } from '../../chrome'
 
 export const dynamic = 'force-dynamic'
@@ -42,6 +43,8 @@ export default async function StoreProductPage({ params }: { params: Promise<{ s
   }
   const page = await getStorePage(slug)
   if (!page) notFound()
+  const origin = await getSiteOrigin()
+  const imgSrc = absolutizeWith(page.image_url, origin)
 
   const v = resolveView(page)
   const inStock = v.availability.text === 'In Stock'
@@ -56,9 +59,9 @@ export default async function StoreProductPage({ params }: { params: Promise<{ s
         </nav>
         <div className="np-card">
           <div className="np-media">
-            {page.image_url ? (
+            {imgSrc ? (
               // eslint-disable-next-line @next/next/no-img-element -- remote retailer URLs, plain img keeps parity with the scrape surface
-              <img src={page.image_url} alt={v.name.text} />
+              <img src={imgSrc} alt={v.name.text} />
             ) : (
               <span className="media-fallback" aria-hidden="true">{(v.name.text.trim()[0] || '·').toUpperCase()}</span>
             )}

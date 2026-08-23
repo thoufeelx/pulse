@@ -1,5 +1,6 @@
 import { seedStoreFromCatalog } from '@/lib/store/service'
 import { renderCardHtml } from '@/lib/store/render'
+import { getSiteOrigin } from '@/lib/store/origin'
 import type { StorePage } from '@/lib/store/types'
 import { StoreChrome } from './chrome'
 
@@ -63,6 +64,7 @@ export default async function PulseStorePage() {
   } catch (err) {
     error = err instanceof Error ? err.message : 'Store unavailable'
   }
+  const origin = await getSiteOrigin()
 
   return (
     <div className="nc-root">
@@ -81,7 +83,7 @@ export default async function PulseStorePage() {
             <p className="nc-grid-sub">{pages.length} products · updated live</p>
             <div className="nc-grid">
               {pages.map((page) => (
-                <div key={page.id} dangerouslySetInnerHTML={{ __html: renderCardHtml(page) }} />
+                <div key={page.id} dangerouslySetInnerHTML={{ __html: renderCardHtml(page, origin) }} />
               ))}
             </div>
           </>

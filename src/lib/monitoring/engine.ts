@@ -22,6 +22,9 @@ export async function runMonitorSource(monitorSourceId: string): Promise<Monitor
     .single()
 
   if (!monitorSource) throw new Error(`Monitor source not found: ${monitorSourceId}`)
+  // "Last Checked" means we ATTEMPTED a check — stamp it before any work so
+  // the UI reflects the attempt even if the crawl later dies or times out.
+  await supabase.from('monitor_sources').update({ last_run_at: new Date().toISOString() }).eq('id', monitorSourceId)
   if (!monitorSource.monitors.is_active) return { success: false, observations: [], errors: ['Monitor is inactive'], healingTriggered: false }
 
   // PostgREST returns the embedded relation as an object when the FK is

@@ -40,6 +40,9 @@ export interface StorePage {
   reviews: number | null
   edits: StoreEdit[]
   revision: number
+  /** Present on rows read from the DB (used for stale-edit sweeps). */
+  created_at?: string
+  updated_at?: string
 }
 
 /** A field as actually served after edits are applied. */

@@ -1,6 +1,24 @@
 import type { StoreField, StorePage, ResolvedField } from './types'
 
 /**
+ * Fallback origin for environments with no request scope. Request-aware
+ * absolutization lives in server-only `origin.ts`; this module stays pure so
+ * client components (the lab panels) can import field helpers safely.
+ */
+function fallbackOrigin(): string {
+  const explicit = process.env.NEXT_PUBLIC_SITE_URL || process.env.STORE_BASE_URL
+  if (explicit) return explicit.replace(/\/$/, '')
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL.replace(/\/$/, '')}`
+  return 'https://pulse-v1-beige.vercel.app'
+}
+
+function absolutizeImageSrc(src: string, origin?: string): string {
+  if (/^https?:\/\//i.test(src)) return src
+  const base = origin ?? fallbackOrigin()
+  return `${base}${src.startsWith('/') ? '' : '/'}${src}`
+}
+
+/**
  * Single source of truth for PULSE Mart markup.
  *
  * The storefront page renders cards through renderCardHtml() verbatim, and the
@@ -88,16 +106,25 @@ export function resolveView(page: StorePage): Record<StoreField, ResolvedField> 
   return view
 }
 
-function imgTag(page: StorePage, name: string): string {
+/**
+ * Absolute base URL of whichever origin is currently serving the request.
+ * Bright Data's collector validates extracted image fields as URLs and fails
+ * the whole item on relative paths ("src should be valid URL"), so images are
+ * stored as plain paths in the database and absolutized at render time —
+ * against the incoming host. That way browsers on any deployment (and the
+ * collector crawling production) always get valid, reachable absolute URLs.
+ */
+
+function imgTag(page: StorePage, name: string, origin?: string): string {
   const src = page.image_url?.trim()
-  if (src) return `<img src="${escapeHtml(src)}" alt="${escapeHtml(name)}" loading="lazy" />`
+  if (src) return `<img src="${escapeHtml(absolutizeImageSrc(src, origin))}" alt="${escapeHtml(name)}" loading="lazy" />`
   // Honest placeholder when the catalog has no photo — initial letter tile.
   const initial = escapeHtml((name.trim()[0] || '·').toUpperCase())
   return `<span class="media-fallback" role="img" aria-label="${escapeHtml(name)}">${initial}</span>`
 }
 
 /** The listing-card markup exactly as served on /pulse_store. */
-export function renderCardHtml(page: StorePage): string {
+export function renderCardHtml(page: StorePage, origin?: string): string {
   const v = resolveView(page)
   const off =
     page.mrp && page.mrp > page.price && page.price > 0
@@ -112,7 +139,7 @@ export function renderCardHtml(page: StorePage): string {
   return [
     `<article class="product-card" data-slug="${escapeHtml(page.slug)}">`,
     `  <a class="card-media" href="/pulse_store/p/${encodeURIComponent(page.slug)}">`,
-    `    ${imgTag(page, page.name)}`,
+    `    ${imgTag(page, page.name, origin)}`,
     `  </a>`,
     `  <div class="card-body">`,
     v.name.removed

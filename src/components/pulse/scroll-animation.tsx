@@ -1,19 +1,24 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { getFrame, preloadCriticalFrames, ensureSheetWindow, FRAMES_PER_SHEET } from '@/lib/frames'
+import { getFrame, preloadCriticalFrames, ensureWindow } from '@/lib/frames'
 
 const TOTAL_FRAMES = 258
 const TRACK_HEIGHTS = 14
 const MAX_DPR = 2.0
+
+// Exponential approach rate (per second). Higher = snappier, lower = floatier.
+const SMOOTH_RATE = 9
 
 const SEG_B_P0 = 0.4
 const SEG_B_P1 = 0.53
 const SEG_B_F0 = 108
 const SEG_B_F1 = 175
 
-const BLEND_IN = 0.15
-const BLEND_OUT = 0.85
+// Crossfade nearly the whole fractional span so slow scrolling never snaps;
+// tiny margins skip the second draw when the overlay would be invisible.
+const BLEND_IN = 0.02
+const BLEND_OUT = 0.98
 
 const smooth = (t: number): number => t * t * (3 - 2 * t)
 
@@ -39,10 +44,10 @@ export default function ScrollAnimation() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
   const targetRef = useRef(0)
+  const smoothRef = useRef(0)
   const drawnRef = useRef(-1)
   const dirtyRef = useRef(true)
   const viewportRef = useRef({ w: 0, h: 0 })
-  const lastPreloadRef = useRef(-1)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -72,24 +77,22 @@ export default function ScrollAnimation() {
       return frame.draw(ctx, 0, 0, viewportRef.current.w, viewportRef.current.h)
     }
 
-    const ensureFramesLoaded = (centerIndex: number) => {
-      const centerSheet = Math.floor(centerIndex / FRAMES_PER_SHEET)
-      if (centerSheet === lastPreloadRef.current) return
-      lastPreloadRef.current = centerSheet
-      // Windowed loading: current sheet ±1, everything else evicted — keeps
-      // decoded memory bounded (~3 sheets max) instead of pinning all 11.
-      void ensureSheetWindow(centerSheet, 1)
+    const ensureFramesLoaded = (centerIndex: number, reachFrames: number) => {
+      // Frame-granular window: slices ahead of the glide are queued by
+      // distance, everything far outside the flight path is evicted.
+      ensureWindow(centerIndex, reachFrames)
     }
 
     const render = () => {
-      const t = targetRef.current
+      const t = smoothRef.current
       if (!dirtyRef.current && Math.floor(t) === drawnRef.current && t - drawnRef.current < 0.005) return
       dirtyRef.current = false
 
       const i0 = Math.max(0, Math.min(TOTAL_FRAMES - 1, Math.floor(t)))
       const f0 = getFrame(i0)
 
-      ensureFramesLoaded(i0)
+      const reach = Math.abs(targetRef.current - t)
+      ensureFramesLoaded(i0, reach)
 
       if (f0 && drawCover(f0)) {
         drawnRef.current = i0
@@ -104,15 +107,11 @@ export default function ScrollAnimation() {
             ctx.globalAlpha = 1
           }
         }
-      } else {
-        const held = getFrame(Math.max(0, drawnRef.current))
-        if (held) drawCover(held)
-        else {
-          ctx.fillStyle = '#000'
-          ctx.fillRect(0, 0, viewportRef.current.w, viewportRef.current.h)
-        }
-        dirtyRef.current = true
       }
+      // If the frame isn't decodable yet, draw NOTHING: the canvas keeps the
+      // last painted picture. Painting a black rect here is what turned a
+      // brief load miss into a visible black flash.
+      else dirtyRef.current = true
     }
 
     let maxScroll = document.documentElement.scrollHeight - window.innerHeight
@@ -120,30 +119,37 @@ export default function ScrollAnimation() {
     const updateTarget = () => {
       const progress = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0
       targetRef.current = frameFromProgress(progress)
-      dirtyRef.current = true
     }
 
-    let renderRaf = 0
-    const scheduleRender = () => {
-      if (renderRaf) return
-      renderRaf = requestAnimationFrame(() => {
-        renderRaf = 0
-        render()
-        if (dirtyRef.current) scheduleRender()
-      })
-    }
+    // Continuous loop: eases the displayed frame toward the scroll-derived
+    // target each tick, converting bursty wheel deltas into one glide.
+    let raf = 0
+    let prev = performance.now()
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - prev) / 1000))
+      prev = now
 
-    const kick = () => {
-      dirtyRef.current = true
-      scheduleRender()
+      const diff = targetRef.current - smoothRef.current
+      if (Math.abs(diff) < 0.002) {
+        if (smoothRef.current !== targetRef.current) {
+          smoothRef.current = targetRef.current
+          dirtyRef.current = true
+        }
+      } else {
+        smoothRef.current += diff * (1 - Math.exp(-SMOOTH_RATE * dt))
+        dirtyRef.current = true
+      }
+
+      render()
+      raf = requestAnimationFrame(tick)
     }
 
     let scrollRaf = 0
     const onScroll = () => {
-      cancelAnimationFrame(scrollRaf)
+      if (scrollRaf) return
       scrollRaf = requestAnimationFrame(() => {
+        scrollRaf = 0
         updateTarget()
-        kick()
       })
     }
 
@@ -151,20 +157,20 @@ export default function ScrollAnimation() {
       resize()
       maxScroll = document.documentElement.scrollHeight - window.innerHeight
       updateTarget()
-      kick()
     }
 
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', onResize)
 
     updateTarget()
-    kick()
+    // Start exactly on the target so a mid-page reload doesn't swoosh from 0.
+    smoothRef.current = targetRef.current
+    raf = requestAnimationFrame(tick)
 
     return () => {
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onResize)
-      cancelAnimationFrame(renderRaf)
-      cancelAnimationFrame(scrollRaf)
+      cancelAnimationFrame(raf)
     }
   }, [])
 

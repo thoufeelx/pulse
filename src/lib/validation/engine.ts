@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/db/supabase'
 import { validateObservation, ProductObservationInput } from './schemas'
+import { PRICE_CRASH_RATIO, PRICE_TRUST_RATIO } from './rules'
 import type { ValidationStatus } from '@/types'
 
 type NormalizedPayload = ProductObservationInput & {
@@ -31,7 +32,10 @@ interface ValidationResult {
   normalizedData: NormalizedPayload
 }
 
-const MAX_PRICE_CHANGE_RATIO = 2
+// Kept in validation/rules so the lab's edit advisor advises against the
+// exact thresholds this gate enforces — one source of truth, no drift.
+const MAX_PRICE_RISE_RATIO = PRICE_TRUST_RATIO
+const MAX_PRICE_CRASH_RATIO = PRICE_CRASH_RATIO
 
 export async function validateAndNormalizeObservation(
   rawData: unknown,
@@ -62,9 +66,16 @@ export async function validateAndNormalizeObservation(
   try { new Date(observation.scrapedAt) } catch { errors.push('scrapedAt must be a valid ISO datetime') }
 
   if (context.previousObservation) {
-    const priceChangeRatio = Math.abs(observation.price - context.previousObservation.price) / context.previousObservation.price
-    if (priceChangeRatio > MAX_PRICE_CHANGE_RATIO) {
-      warnings.push(`Price changed by ${(priceChangeRatio * 100).toFixed(1)}%; verification required`)
+    const previous = context.previousObservation.price
+    const rise = (observation.price - previous) / previous
+    const crash = (previous - observation.price) / previous
+    // Crashes get a tighter band than rises: drops are bounded by zero, so
+    // only an explicit floor catches "90% off" price errors and scam listings.
+    if (rise > MAX_PRICE_RISE_RATIO) {
+      warnings.push(`Price rose ${(rise * 100).toFixed(1)}% vs last verified — beyond the trust band; verification required`)
+    }
+    if (crash >= MAX_PRICE_CRASH_RATIO) {
+      warnings.push(`Price crashed ${((crash) * 100).toFixed(1)}% vs last verified — too-good-to-be-true band; verification required`)
     }
     if (observation.currency !== context.previousObservation.currency) {
       warnings.push(`Currency changed from ${context.previousObservation.currency} to ${observation.currency}`)

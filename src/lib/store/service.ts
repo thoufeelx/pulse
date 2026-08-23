@@ -145,3 +145,26 @@ export async function restoreStorePage(slug: string): Promise<StorePage> {
   if (error) throw error
   return data as unknown as StorePage
 }
+
+/**
+ * Safety net for the lab's live-proof window: if a run ended with edits still
+ * applied and nobody was around to see the window close (tab closed early),
+ * restore any page whose edits are older than the dwell window plus grace.
+ * Cheap — one select it already needed, plus rare restores.
+ */
+export async function sweepStaleEditedPages(dwellMs: number): Promise<string[]> {
+  const pages = await listStorePages()
+  const stale = pages.filter(
+    (p) => p.edits.length > 0 && Date.now() - Date.parse(p.updated_at || p.created_at || '1970-01-01T00:00:00Z') > dwellMs + 60_000
+  )
+  const restored: string[] = []
+  for (const p of stale) {
+    try {
+      await restoreStorePage(p.slug)
+      restored.push(p.slug)
+    } catch {
+      // next sweep retries
+    }
+  }
+  return restored
+}

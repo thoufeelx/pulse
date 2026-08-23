@@ -242,8 +242,15 @@ async function pickObservation(infra: StoreInfra, slug: string, sessionId: strin
  */
 export async function startStoreSession(slug: string): Promise<LabSession & { events: import('./store').LabEvent[] }> {
   const id = newId()
-  const page = await getStorePage(slug)
+  let page = await getStorePage(slug)
   if (!page) throw new Error(`Unknown store product: ${slug}`)
+
+  // Safety net: a previous run may have died inside its proof window (tab
+  // closed). Never start a new baseline from edited markup.
+  if (page.edits.length > 0) {
+    await restoreStorePage(slug)
+    page = (await getStorePage(slug))!
+  }
 
   const session: LabSession = {
     id,
@@ -299,6 +306,14 @@ export async function startStoreSession(slug: string): Promise<LabSession & { ev
 }
 
 const PROVISION_TIMEOUT_MS = 15 * 60 * 1000
+
+/**
+ * How long an operator's edits stay REALLY served on the live storefront after
+ * a verdict, so anyone can open the store and verify PULSE is not faking.
+ * The pristine template is restored automatically afterwards (next heal-step
+ * tick), and stale edits are swept as a safety net if the tab closes early.
+ */
+export const RESTORE_DWELL_MS = 90 * 1000
 
 /**
  * Client-stepped baseline capture — ONE cheap action per invocation while a
@@ -402,7 +417,7 @@ async function advanceStoreBaseline(session: LabSession): Promise<LabSession> {
       adapterSourceName: 'PULSE Mart (NovaCart)',
       extractionDescription: 'product name · price(INR) · availability · image_url · product_url',
       targetUrl: storeListingUrl(),
-      anomalyRule: 'price change > 200% vs last verified observation ⇒ UNVERIFIED',
+      anomalyRule: 'price rise > +200% or crash ≥ −60% vs last verified observation ⇒ UNVERIFIED',
     }
     session.status = 'READY'
     await log(id, 'success', 'BASELINE', `Baseline captured — ₹${observation.price.toLocaleString('en-IN')} · ${observation.availability}`)
@@ -478,7 +493,7 @@ export async function injectStoreEdits(sessionId: string, edits: StoreEdit[]): P
       session.recoveryNote = `The page really shows ${observation!.price.toLocaleString('en-IN')} — but the move exceeds the trust band around the verified baseline, so PULSE refuses to publish it without human verification.`
       session.status = 'ANOMALY_DETECTED'
       await saveSession(session)
-      await autoRestore(sessionId, infra)
+      await scheduleRestore(sessionId)
       return (await loadSession(sessionId))!
     }
 
@@ -509,7 +524,7 @@ export async function injectStoreEdits(sessionId: string, edits: StoreEdit[]): P
     session.status = 'HEALTHY_PASS'
     await log(sessionId, 'success', 'HEALTH', 'Health 100% — monitoring continues')
     await saveSession(session)
-    await autoRestore(sessionId, infra)
+    await scheduleRestore(sessionId)
     return (await loadSession(sessionId))!
   } catch (err) {
     session.status = 'SESSION_FAILED'
@@ -523,7 +538,7 @@ export async function injectStoreEdits(sessionId: string, edits: StoreEdit[]): P
  * Terminal-state hygiene: put the storefront back to pristine markup so the
  * next judge run starts clean. Runs regardless of outcome.
  */
-async function autoRestore(sessionId: string, infra: StoreInfra): Promise<string> {
+async function autoRestore(sessionId: string, infra: StoreInfra | null): Promise<string> {
   const session = await loadSession(sessionId)
   const slug = session?.slug
   if (!slug) return ''
@@ -531,6 +546,40 @@ async function autoRestore(sessionId: string, infra: StoreInfra): Promise<string
   await log(sessionId, 'info', 'RESTORE', `Store restored to pristine template (rev ${page.revision})`)
   void infra
   return slug
+}
+
+/**
+ * Instead of restoring instantly, open a live-proof window: the edited markup
+ * stays genuinely served so the operator (and anyone else) can see the change
+ * with their own eyes. autoRestore runs later, when the window expires.
+ */
+async function scheduleRestore(sessionId: string): Promise<void> {
+  const session = await loadSession(sessionId)
+  if (!session?.slug) return
+  session.restoreAt = new Date(Date.now() + RESTORE_DWELL_MS).toISOString()
+  await saveSession(session)
+  const secs = Math.round(RESTORE_DWELL_MS / 1000)
+  await log(
+    sessionId,
+    'info',
+    'RESTORE',
+    `Live proof window open — your edit is REALLY served right now at ${getStoreBaseUrl()}/pulse_store/p/${session.slug}. Go look. The pristine template restores automatically in ${secs}s.`
+  )
+}
+
+/** Fire-and-forget terminal leg: close an expired proof window. */
+async function advanceRestoreIfDue(sessionId: string): Promise<LabSession> {
+  const session = await loadSession(sessionId)
+  if (!session?.restoreAt) return session as LabSession
+  if (Date.parse(session.restoreAt) > Date.now()) return session as LabSession
+  await autoRestore(sessionId, null)
+  const fresh = await loadSession(sessionId)
+  if (fresh) {
+    fresh.restoreAt = null
+    await saveSession(fresh)
+    return fresh
+  }
+  return session as LabSession
 }
 
 /**
@@ -590,7 +639,7 @@ async function beginStoreHealing(
     await log(sessionId, 'error', 'HEAL_FAILED', msg)
     session.status = 'HEAL_FAILED'
     await saveSession(session)
-    await autoRestore(sessionId, infra)
+    await scheduleRestore(sessionId)
     return (await loadSession(sessionId))!
   }
 }
@@ -603,7 +652,9 @@ async function beginStoreHealing(
  * serverless cap.
  */
 export async function advanceStoreHealing(sessionId: string): Promise<LabSession> {
-  const session = await loadSession(sessionId)
+  // A live-proof window may have expired since the last tick — restore first.
+  const restored = await advanceRestoreIfDue(sessionId)
+  const session = (await loadSession(sessionId)) ?? restored
   if (!session) throw new Error('Session not found')
 
   // Baseline capture (including first-time collector provisioning) is stepped
@@ -731,7 +782,7 @@ async function verifyAndResolveStoreHealing(sessionId: string, infra: StoreInfra
         session.status = 'RECOVERED'
         session.healJob = null
         await saveSession(session)
-        await autoRestore(sessionId, infra)
+        await scheduleRestore(sessionId)
         return (await loadSession(sessionId))!
       }
       await log(sessionId, 'warn', 'VERIFY', `Re-validation rejected (${reval.status})`)
@@ -745,7 +796,7 @@ async function verifyAndResolveStoreHealing(sessionId: string, infra: StoreInfra
     session.status = 'HEAL_FAILED'
     session.healJob = null
     await saveSession(session)
-    await autoRestore(sessionId, infra)
+    await scheduleRestore(sessionId)
     return (await loadSession(sessionId))!
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
@@ -757,7 +808,7 @@ async function verifyAndResolveStoreHealing(sessionId: string, infra: StoreInfra
     session.status = 'HEAL_FAILED'
     session.healJob = null
     await saveSession(session)
-    await autoRestore(sessionId, infra)
+    await scheduleRestore(sessionId)
     return (await loadSession(sessionId))!
   }
 }
@@ -771,6 +822,7 @@ export async function resetStoreSession(sessionId: string): Promise<LabSession> 
   session.status = 'READY'
   session.mutatedRaw = null
   session.lastMutation = null
+  session.restoreAt = null
   await saveSession(session)
   return (await loadSession(sessionId))!
 }

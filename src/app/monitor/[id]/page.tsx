@@ -100,6 +100,7 @@ export default function MonitorDetailPage() {
   const [history, setHistory] = useState<HistoryData | null>(null)
   const [loading, setLoading] = useState(true)
   const [running, setRunning] = useState<string | null>(null)
+  const [healingSource, setHealingSource] = useState<string | null>(null)
   const [runError, setRunError] = useState<string | null>(null)
   const [historyRange, setHistoryRange] = useState('30d')
   const [showSpecs, setShowSpecs] = useState(false)
@@ -111,9 +112,12 @@ export default function MonitorDetailPage() {
     try {
       const res = await fetch(`/api/monitors/${id}`)
       if (!res.ok) throw new Error('Monitor not found')
-      setMonitor(await res.json())
+      const data: MonitorDetail = await res.json()
+      setMonitor(data)
+      return data
     } catch (e) { console.error(e) }
     finally { setLoading(false) }
+    return null
   }
 
   const fetchHistory = async () => {
@@ -123,20 +127,51 @@ export default function MonitorDetailPage() {
     } catch (e) { console.error(e) }
   }
 
+  const watchHealing = async (sourceId: string) => {
+    setHealingSource(sourceId)
+    setRunError(null)
+    const deadline = Date.now() + 8 * 60 * 1000
+    try {
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 5000))
+        // Every tick re-reads the truth from Supabase — badges, timeline and
+        // observations update live while Bright Data repairs the collector.
+        const fresh = await fetchMonitor()
+        if (!fresh) break
+        const src = (fresh.monitor_sources ?? []).find((s) => s.id === sourceId)
+        if (!src || (src.status !== 'HEALING' && src.status !== 'VERIFYING')) break
+      }
+      await fetchHistory()
+    } finally {
+      setHealingSource(null)
+    }
+  }
+
   const handleRunSource = async (sourceId: string) => {
     setRunning(sourceId)
     setRunError(null)
+    let healingTriggered = false
     try {
       const res = await fetch(`/api/monitors/${id}/run`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sourceId }),
       })
       const result = await res.json()
-      if (result.errors?.length > 0) setRunError(result.errors[0])
-      await fetchMonitor()
-      await fetchHistory()
-    } catch (e) { setRunError(e instanceof Error ? e.message : 'Failed to run') }
-    finally { setRunning(null) }
+      healingTriggered = Boolean(result.healingTriggered)
+      // A triggered heal is not an error — it's the product working. The raw
+      // validation failure stays in the healing timeline; here we switch to a
+      // live watch instead of pinning a scary red banner.
+      if (!healingTriggered && result.errors?.length > 0) setRunError(result.errors[0])
+    } catch (e) {
+      setRunError(e instanceof Error ? e.message : 'Failed to run')
+    } finally {
+      // The run wrote its outcome to Supabase — re-read everything from the
+      // database so Last Checked / Last Success / observations all refresh,
+      // even when the request itself failed or timed out.
+      await Promise.allSettled([fetchMonitor(), fetchHistory()])
+      setRunning(null)
+    }
+    if (healingTriggered) void watchHealing(sourceId)
   }
 
   if (loading) return (
@@ -213,7 +248,13 @@ export default function MonitorDetailPage() {
           </div>
         </div>
 
-        {runError && (
+        {healingSource && (
+          <div className="md-error md-healing">
+            <Loader2 className="md-icon-sm md-spin" />
+            Healing engaged — Bright Data is repairing the collector. Watching for the verified value…
+          </div>
+        )}
+        {!healingSource && runError && (
           <div className="md-error">
             <Activity className="md-icon-sm" />
             {runError}
@@ -399,8 +440,12 @@ export default function MonitorDetailPage() {
                 {sources.map((source) => (
                   <div key={source.id} className="md-source">
                     <SourceHealth sourceName={source.source_name} sourceType={source.source_type} status={source.status} healthScore={source.health_score} lastRunAt={source.last_run_at} lastSuccessAt={source.last_success_at} lastFailureAt={source.last_failure_at} lastHealedAt={source.last_healed_at} healingAttempts={source.healing_attempts} lastObservation={source.price_observations?.[0] ? { price: Number(source.price_observations[0].price), currency: source.price_observations[0].currency, availability: source.price_observations[0].availability, observedAt: source.price_observations[0].observed_at, validationStatus: source.price_observations[0].validation_status } : null} />
-                    <button className="md-btn-run" onClick={() => handleRunSource(source.id)} disabled={running === source.id}>
-                      {running === source.id ? <><Loader2 className="md-spin" />Running...</> : <><RefreshCw className="md-icon-sm" />Run now</>}
+                    <button className="md-btn-run" onClick={() => handleRunSource(source.id)} disabled={running === source.id || healingSource === source.id}>
+                      {running === source.id
+                        ? <><Loader2 className="md-spin" />Running...</>
+                        : healingSource === source.id
+                          ? <><Loader2 className="md-spin" />Healing...</>
+                          : <><RefreshCw className="md-icon-sm" />Run now</>}
                     </button>
                   </div>
                 ))}
@@ -818,6 +863,23 @@ const CSS = `
   font-family:var(--font-inter),'Inter',sans-serif;
 }
 .md-notfound{color:rgba(255,255,255,0.6);margin:0;}
+.md-error{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin:0 0 18px;
+  padding:12px 16px;
+  border:1px solid rgba(255,99,99,0.35);
+  background:rgba(255,59,59,0.08);
+  border-radius:10px;
+  color:#ffb4b4;
+  font-size:13.5px;
+}
+.md-error.md-healing{
+  border-color:rgba(167,139,250,0.4);
+  background:rgba(139,92,246,0.1);
+  color:#d6c7ff;
+}
 .md-btn-ghost{
   display:inline-flex;
   align-items:center;

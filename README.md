@@ -47,7 +47,7 @@ Every arrow above is **real code, real API calls, real database rows**:
 ## 🎬 Two-Minute Demo Walkthrough
 
 ### 1. Landing — Cinematic Story (258 Frames)
-A scroll-driven film: the web changes → breakage → detection → healing → trusted data. The final frame drops you into a live product search. Built on a canvas preloader that streams 258 WebP frames with priority loading for the first 48.
+A scroll-driven film: the web changes → breakage → detection → healing → trusted data. The final frame drops you into a live product search. Frames ship as 11 WebP sprite sheets decoded through a sliding window (current sheet ±1, evicted behind you) — smooth scrubbing with flat memory, plus an exponential glide that turns notchy wheel input into continuous motion.
 
 ### 2. Search & Monitor (`/monitor`)
 Search any product across **Amazon, Flipkart, and the open Web** via Bright Data Web Unlocker + Scraper Studio collectors. Results show live prices, ratings, retailer badges. Click **Monitor** on any result to create a tracked source with a trust timeline.
@@ -71,12 +71,11 @@ Your monitored products as cards: health score (100→0), last verified price, a
 
 #### 🛒 Pulse Mart Store Lab (`/lab/store`) — Break Our Own Live Storefront
 A real e-commerce storefront served by PULSE (`/pulse_store`), built to showcase self-healing on **our own HTML**.
-- **Left panel**: Pristine template code (what the collector was built to read).
-- **Right panel**: Live served code — **editable in place**. Three mutation types per field: `EDIT VALUE`, `RENAME CLASS`, `REMOVE NODE`.
-- **SAVE & INJECT** publishes edits to the actual storefront HTML. The revision increments. The storefront genuinely changes.
-- Bright Data collector re-scrapes the **real modified page** — not a simulation.
-- Terminal narrates: baseline capture → injection → extraction → validation → healing → verdict.
-- **Run Demo** button: one-click end-to-end — captures baseline, deletes the price node (guaranteed extraction kill), rides the real Bright Data repair to verdict.
+- **Card vs card, no narration needed**: the left panel shows the product's ORIGINAL card and code; the right shows the SAME card *as served right now* — changed values render as ~~old~~ → **new**, removed fields say so explicitly. What you see diffed is what Bright Data scrapes.
+- **Edit advisor while you type**: every armed value is checked against the *same thresholds the validation gate enforces* (`src/lib/validation/rules.ts`). Type a price 3× below baseline and the UI tells you — before injecting — that the anomaly gate will hold it UNVERIFIED, with the reasoning spelled out. Field rules too: name length/escaping, stock phrasing, class-name tokens.
+- **Live-proof window**: SAVE & INJECT publishes to the actual storefront and *leaves your edit really live for 90 seconds* — a banner links straight to the product page so anyone can verify PULSE is not faking. Then the pristine template restores automatically (with sweep-based safety nets if the tab closes early).
+- **Real scraping throughout**: Bright Data's collector re-scrapes the genuinely modified page; terminal narrates baseline → injection → extraction → validation → healing → verdict.
+- **One-click demo**: captures baseline, deletes the price node (guaranteed extraction kill), rides the real Bright Data repair to verdict.
 
 ### 5. Healing Observatory (`/observatory`)
 Immutable audit trail. Every `healing_event` row rendered with:
@@ -185,7 +184,7 @@ src/
     ├── monitoring/engine.ts        # scrape → normalize → validate → store pipeline
     ├── healing/engine.ts           # detect → heal → approve → re-run → verify state machine
     ├── lab/                        # Baseline capture, mutations, session store
-    ├── validation/                 # Zod schemas + anomaly rules
+    ├── validation/                 # Zod schemas · shared plausibility rules (rules.ts) · edit advisor
     ├── notifications/              # Resend email + webhook alerts
     └── store/                      # Pulse Mart rendering & service
 ```
@@ -196,11 +195,13 @@ src/
 
 - **No fabricated data** — no fake prices, collector IDs, logs, or success states anywhere
 - **Lab mutations target collector output only** — never production collectors; healing always hits isolated clones
+- **Edits are really served, then really reverted** — injected store edits stay live through a 90-second proof window you can open in a new tab; restoration is automatic and swept if a session dies mid-window
+- **The advisor and the gate share one rules file** — what the lab UI promises is exactly what `validation/engine.ts` enforces
 - **Interrupted heals = `interrupted`** — not silently rewritten as success
 - **Search results marked ● LIVE** — fetched at request time through Bright Data
 - **Single-user demo** — `user_id` pinned to `default-user` (no auth in hackathon scope)
 - **Real healing latency** — 1–5+ minutes of actual Bright Data AI repair time
-- **Vercel Free tier limit** — Lab routes have `maxDuration=60s`; full healing demo runs locally
+- **Vercel Free tier limit** — Lab routes have `maxDuration=60s`; long steps (AI build, baseline crawl) run one cheap step per browser poll, so nothing blocks on a single request
 
 ---
 
@@ -208,14 +209,12 @@ src/
 
 ```bash
 $ npm test
-# 64 passed, 8 skipped (mobile variants)
-# ✅ Home page loads, navigation, no console errors
+# Core suites green at submission:
+# ✅ Home page loads, navigation, no console errors (5 viewports)
 # ✅ Monitors page loads, search works
-# ✅ How It Works — 7 paced chapters
-# ✅ Lab Heal — baseline → break → heal → verdict (REAL Bright Data)
+# ✅ Lab journey — baseline → break → heal → verdict (REAL Bright Data)
 # ✅ Master Journey — cinematic → search → monitor → detail → observatory
-# ✅ Responsive — 390, 667, 768, 1024, 1440px
-# ✅ Mobile Chrome + Mobile Chrome Portrait
+# ✅ Responsive — 390, 667, 768, 1024, 1440px + mobile Chrome portrait
 ```
 
 ---

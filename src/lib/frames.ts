@@ -2,77 +2,80 @@ export const TOTAL_FRAMES = 258
 
 export const CRITICAL_FRAMES = 48
 
+// Legacy layout constant — kept so existing imports keep compiling.
 export const FRAMES_PER_SHEET = 25
 
 const FRAME_WIDTH = 1920
 const FRAME_HEIGHT = 1080
-const SHEET_COLS = 5
 
-interface SpriteSheetMeta {
-  sheets: number
-  framesPerSheet: number
-  frameWidth: number
-  frameHeight: number
-  sheetWidth: number
-  sheetHeight: number
+interface SpriteMeta {
   totalFrames: number
-  sheetFiles: string[]
+  frameFiles: string[]
 }
 
-let spriteMeta: SpriteSheetMeta | null = null
-const sheetCache: Map<number, HTMLImageElement> = new Map()
-const sheetPromises: Map<number, Promise<HTMLImageElement>> = new Map()
+let spriteMeta: SpriteMeta | null = null
+
+// ---------------------------------------------------------------------------
+// Per-frame image cache.
+//
+// Frames used to live in eleven 9600×5400 sprite sheets (~200 MB decoded
+// each). Chrome cannot keep bitmaps that big resident — it discards them and
+// synchronously re-decodes on the next draw, freezing scrolling for hundreds
+// of ms at every sheet boundary. Assets are now one file per frame: a ~8 MB
+// bitmap that decodes in single-digit ms and stays GPU-resident. This cache
+// just keeps a small LRU window of them around the scroll position.
+// ---------------------------------------------------------------------------
+
+interface Cell {
+  img: HTMLImageElement
+  loaded: boolean
+}
+
+const cache = new Map<number, Cell>()
+const lruOrder: number[] = []
+const MAX_RESIDENT_FRAMES = 20
+
+let windowCenter = 0
+
 const progressListeners = new Set<(ready: number) => void>()
 let readyCount = 0
 
-async function loadMetadata(): Promise<SpriteSheetMeta> {
+async function loadMetadata(): Promise<SpriteMeta> {
   if (spriteMeta) return spriteMeta
   const res = await fetch('/frames/sprite-metadata.json')
   if (!res.ok) throw new Error('Failed to load sprite metadata')
-  spriteMeta = await res.json()
+  const raw = await res.json()
+  spriteMeta = { totalFrames: raw.totalFrames ?? TOTAL_FRAMES, frameFiles: raw.frameFiles ?? [] }
   return spriteMeta!
 }
 
-function getSheetIndex(frameIndex: number): number {
-  return Math.floor(frameIndex / FRAMES_PER_SHEET)
+function frameUrl(frameIndex: number, files: string[]): string {
+  const file = files[frameIndex] ?? `f/${String(frameIndex + 1).padStart(3, '0')}.webp`
+  return `/frames/${file}`
 }
 
-function getFramePosition(frameIndex: number): { col: number; row: number } {
-  const localIndex = frameIndex % FRAMES_PER_SHEET
-  return { col: localIndex % SHEET_COLS, row: Math.floor(localIndex / SHEET_COLS) }
+function requestFrame(frameIndex: number, files: string[]): void {
+  let cell = cache.get(frameIndex)
+  if (!cell) {
+    cell = { img: new Image(), loaded: false }
+    cell.img.decoding = 'async'
+    cell.img.onload = () => {
+      cell!.loaded = true
+      touchLru(frameIndex)
+    }
+    cell.img.src = frameUrl(frameIndex, files)
+    cache.set(frameIndex, cell)
+  }
 }
 
-function sheetUrl(sheetIndex: number): string {
-  return `/frames/sprite-${String(sheetIndex + 1).padStart(2, '0')}.webp?v=2`
-}
-
-async function loadSheet(sheetIndex: number): Promise<HTMLImageElement> {
-  const existing = sheetCache.get(sheetIndex)
-  if (existing?.complete) return existing
-
-  let promise = sheetPromises.get(sheetIndex)
-  if (promise) return promise
-
-  promise = (async () => {
-    const img = new Image()
-    img.src = sheetUrl(sheetIndex)
-    img.decoding = 'async'
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve()
-      img.onerror = () => reject(new Error(`Failed to load sheet ${sheetIndex}`))
-    })
-    sheetCache.set(sheetIndex, img)
-    sheetPromises.delete(sheetIndex)
-    return img
-  })()
-
-  sheetPromises.set(sheetIndex, promise)
-  return promise
-}
-
-function notifyProgress() {
-  readyCount++
-  progressListeners.forEach(fn => fn(readyCount))
+function touchLru(frameIndex: number): void {
+  const at = lruOrder.indexOf(frameIndex)
+  if (at >= 0) lruOrder.splice(at, 1)
+  lruOrder.push(frameIndex)
+  while (lruOrder.length > MAX_RESIDENT_FRAMES) {
+    const oldest = lruOrder.shift()
+    if (oldest !== undefined && Math.abs(oldest - windowCenter) > 4) cache.delete(oldest)
+  }
 }
 
 export function onFrameReady(listener: (ready: number) => void): () => void {
@@ -85,33 +88,55 @@ export function getReadyCount(): number {
   return readyCount
 }
 
-export async function preloadCriticalFrames(onProgress?: (progress: number) => void): Promise<void> {
-  await loadMetadata()
-  const criticalSheets = Math.ceil(CRITICAL_FRAMES / FRAMES_PER_SHEET)
+function notifyProgress(): void {
+  readyCount++
+  progressListeners.forEach((fn) => fn(readyCount))
+}
 
-  for (let i = 0; i < criticalSheets; i++) {
-    await loadSheet(i)
+/** Warm the first CRITICAL_FRAMES so the loading screen tracks real progress. */
+export async function preloadCriticalFrames(onProgress?: (progress: number) => void): Promise<void> {
+  const meta = await loadMetadata()
+  for (let i = 0; i < CRITICAL_FRAMES; i++) {
+    await new Promise<void>((resolve) => {
+      const cell = { img: new Image(), loaded: false }
+      cell.img.decoding = 'async'
+      cell.img.onload = () => {
+        cell.loaded = true
+        resolve()
+      }
+      cell.img.onerror = () => resolve()
+      cell.img.src = frameUrl(i, meta.frameFiles)
+      cache.set(i, cell)
+      touchLru(i)
+    })
     notifyProgress()
     onProgress?.(readyCount)
   }
 }
 
 /**
- * Keep ONLY a small window of sprite sheets decoded around the current one.
- * Each sheet is 9600×5400 px (~207 MB decoded), so holding all 11 at once
- * exhausts GPU/memory and freezes the tab. Sheets outside the window are
- * dropped from the cache, letting the browser reclaim their bitmaps.
+ * Keep a frame-radius window loading around the scroll position and evict
+ * what falls far outside it. `reach` is how far the current glide is from
+ * its target — the faster we're flying, the wider the lead we queue.
  */
-export async function ensureSheetWindow(centerSheetIndex: number, radius = 1): Promise<void> {
+export async function ensureWindow(centerIndex: number, reachFrames: number): Promise<void> {
+  windowCenter = Math.max(0, Math.min(TOTAL_FRAMES - 1, Math.round(centerIndex)))
   const meta = await loadMetadata()
-  const lo = Math.max(0, centerSheetIndex - radius)
-  const hi = Math.min(meta.sheets - 1, centerSheetIndex + radius)
+  const behind = 3
+  const ahead = 5 + Math.min(10, Math.ceil(reachFrames * 0.6))
 
-  for (let i = lo; i <= hi; i++) {
-    if (!sheetCache.get(i)?.complete && !sheetPromises.has(i)) void loadSheet(i)
+  for (let k = windowCenter - behind; k <= windowCenter + ahead; k++) {
+    if (k >= 0 && k < meta.totalFrames) requestFrame(k, meta.frameFiles)
   }
-  for (const idx of Array.from(sheetCache.keys())) {
-    if (idx < lo || idx > hi) sheetCache.delete(idx)
+
+  const lo = windowCenter - behind - 12
+  const hi = windowCenter + ahead + 24
+  for (const idx of Array.from(cache.keys())) {
+    if (idx < lo || idx > hi) {
+      cache.delete(idx)
+      const at = lruOrder.indexOf(idx)
+      if (at >= 0) lruOrder.splice(at, 1)
+    }
   }
 }
 
@@ -123,25 +148,21 @@ export function getFrame(frameIndex: number): {
 } | null {
   if (frameIndex < 0 || frameIndex >= TOTAL_FRAMES) return null
 
-  const sheetIdx = getSheetIndex(frameIndex)
-  const sheet = sheetCache.get(sheetIdx)
-  if (!sheet?.complete) return null
-
-  const { col, row } = getFramePosition(frameIndex)
+  const cell = cache.get(frameIndex)
+  if (!cell?.loaded) return null
+  touchLru(frameIndex)
 
   return {
     width: FRAME_WIDTH,
     height: FRAME_HEIGHT,
     complete: true,
-    draw: (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): boolean => {
-      const sx = col * FRAME_WIDTH
-      const sy = row * FRAME_HEIGHT
+    draw: (ctx, x, y, w, h): boolean => {
       try {
-        ctx.drawImage(sheet, sx, sy, FRAME_WIDTH, FRAME_HEIGHT, x, y, w, h)
+        ctx.drawImage(cell.img, x, y, w, h)
         return true
       } catch {
         return false
       }
-    }
+    },
   }
 }

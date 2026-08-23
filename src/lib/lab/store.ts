@@ -88,6 +88,12 @@ export interface LabSession {
   provisionJob?: ProvisionJob | null
   healedPrice: number | null
   recoveryNote: string | null
+  /**
+   * Live-proof window: while set, the operator's edits are REALLY served on the
+   * storefront so anyone can verify them; when the timestamp passes, the next
+   * heal-step tick restores the pristine template automatically.
+   */
+  restoreAt?: string | null
   events: LabEvent[]
   createdAt: string
 }
