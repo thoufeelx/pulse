@@ -14,7 +14,6 @@ function frameUrl(index: number): string {
 export default function FrameAnimation() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
-  const frameRef = useRef(0)
   const targetFrameRef = useRef(0)
   const framesRef = useRef<HTMLImageElement[]>([])
   const loadedRef = useRef(0)
