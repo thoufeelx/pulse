@@ -178,7 +178,7 @@ The **Healing Observatory** (`/observatory`) renders the immutable audit trail: 
 </p>
 
 <p align="center">
-  <img src="gallery/product%20filter.png" alt="product detail — trust view of a tracked source" width="80%" />
+  <img src="gallery/product%20filter .png" alt="product detail — trust view of a tracked source" width="80%" />
 </p>
 <p align="center"><sub><strong>Monitor detail</strong> — price history, source health badges, healing timeline, alert config.</sub></p>
 
