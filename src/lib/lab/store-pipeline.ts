@@ -1,12 +1,12 @@
 import { supabase } from '@/lib/db/supabase'
-import { runScraper, createScraper, startHeal, getHealProgress, approveHeal } from '@/lib/brightdata/client'
+import { runScraper, startHeal, getHealProgress, approveHeal, startCollectorBuild, getTemplateBuildProgress } from '@/lib/brightdata/client'
 import { expandItems } from '@/lib/adapters/sources'
 import { getSourceAdapter } from '@/lib/adapters/sources'
 import { validateAndNormalizeObservation, generateHealingDescription, buildHealPrompt } from '@/lib/validation/engine'
 import { applyStoreEdits, getStorePage, restoreStorePage } from '@/lib/store/service'
 import type { StoreEdit } from '@/lib/store/types'
 import { appendEvent, insertSession, loadSession, saveSession, newId } from './persisted-store'
-import type { LabSession, HealJob } from './store'
+import type { LabSession, HealJob, ProvisionJob } from './store'
 
 /**
  * Resilience Lab — PULSE Mart mode.
@@ -39,32 +39,72 @@ interface StoreInfra {
   collectorId: string
 }
 
-let infraCache: StoreInfra | null = null
+const EXTRACTOR_DESCRIPTION =
+  'Extract every product listed on this ecommerce search results page: product name, current price as a number in INR, availability/stock status, product image URL, and the product detail page URL.'
+
+function isPlaceholderId(id?: string | null): boolean {
+  return !id || id.startsWith('pending_')
+}
 
 async function log(sessionId: string, level: 'info' | 'success' | 'warn' | 'error' | 'heal', phase: string, message: string) {
   await appendEvent(sessionId, { level, phase, message })
 }
 
-/** Dedicated collector + monitor_source for scraping the public storefront. */
-async function ensureStoreInfrastructure(slug: string): Promise<StoreInfra> {
-  if (infraCache) return infraCache
-
-  const page = await getStorePage(slug)
-  if (!page?.product_id) throw new Error('Store page has no catalog link — seed the store first')
-
-  // Reuse the shared RESILIENCE LAB monitor; the store gets its own source row.
-  let { data: labMonitor } = await supabase
+/**
+ * Fast read-only lookup of the store lab's infrastructure. The collector is
+ * resolved globally (any LAB_STORE row with a real id) so a healthy collector
+ * is reused no matter which monitor/source rows exist — provisioning an AI
+ * scraper costs minutes and must never run twice.
+ */
+async function findLabInfra(): Promise<{ monitorId: string | null; monitorSourceId: string | null; collectorId: string | null }> {
+  const { data: labMonitor } = await supabase
     .from('monitors')
     .select('id')
     .eq('user_id', 'default-user')
     .eq('name', 'RESILIENCE LAB')
+    .order('created_at')
+    .limit(1)
     .maybeSingle()
-  if (!labMonitor) {
+
+  let monitorSourceId: string | null = null
+  let sourceCollector: string | null = null
+  if (labMonitor) {
+    const { data: source } = await supabase
+      .from('monitor_sources')
+      .select('id, collector_id')
+      .eq('monitor_id', labMonitor.id)
+      .like('source_name', 'Resilience Lab · PULSE Mart%')
+      .order('created_at')
+      .limit(1)
+      .maybeSingle()
+    if (source) {
+      monitorSourceId = source.id
+      sourceCollector = source.collector_id
+    }
+  }
+
+  const { data: collectorRows } = await supabase
+    .from('scraper_collectors')
+    .select('collector_id, created_at')
+    .eq('source', 'LAB_STORE')
+    .order('created_at', { ascending: false })
+    .limit(10)
+  const realRow = (collectorRows ?? []).find((r) => !isPlaceholderId(r.collector_id))
+  const collectorId = realRow?.collector_id ?? (!isPlaceholderId(sourceCollector) ? sourceCollector : null)
+
+  return { monitorId: labMonitor?.id ?? null, monitorSourceId, collectorId }
+}
+
+/** DB-only setup (fast): the shared lab monitor + its PULSE Mart source. */
+async function ensureLabMonitorAndSource(productId: string | null): Promise<{ monitorId: string; monitorSourceId: string }> {
+  const existing = await findLabInfra()
+  let monitorId = existing.monitorId
+  if (!monitorId) {
     const { data: created, error } = await supabase
       .from('monitors')
       .insert({
         user_id: 'default-user',
-        product_id: page.product_id,
+        product_id: productId,
         name: 'RESILIENCE LAB',
         is_active: false,
         frequency_minutes: 0,
@@ -73,25 +113,18 @@ async function ensureStoreInfrastructure(slug: string): Promise<StoreInfra> {
       .select('id')
       .single()
     if (error) throw new Error(`Failed to create lab monitor: ${error.message}`)
-    labMonitor = created
+    monitorId = String(created.id)
   }
 
-  let { data: source } = await supabase
-    .from('monitor_sources')
-    .select('*')
-    .eq('monitor_id', labMonitor.id)
-    .like('source_name', 'Resilience Lab · PULSE Mart%')
-    .maybeSingle()
-
-  const listingUrl = storeListingUrl()
-  if (!source) {
+  let monitorSourceId = existing.monitorSourceId
+  if (!monitorSourceId) {
     const { data: created, error } = await supabase
       .from('monitor_sources')
       .insert({
-        monitor_id: labMonitor.id,
+        monitor_id: monitorId,
         source_type: 'WEB',
         source_name: 'Resilience Lab · PULSE Mart',
-        target_url: listingUrl,
+        target_url: storeListingUrl(),
         country: 'IN',
         status: 'HEALTHY',
         config: { lab: true, kind: 'STORE' },
@@ -99,44 +132,55 @@ async function ensureStoreInfrastructure(slug: string): Promise<StoreInfra> {
       .select()
       .single()
     if (error) throw new Error(`Failed to create store lab source: ${error.message}`)
-    source = created
+    monitorSourceId = String(created.id)
   }
 
-  const { data: collectorRow } = await supabase
-    .from('scraper_collectors')
-    .select('collector_id')
-    .eq('source', 'LAB_STORE')
-    .maybeSingle()
+  return { monitorId, monitorSourceId }
+}
 
-  let collectorId = collectorRow?.collector_id ?? null
-  if (!collectorId || collectorId.startsWith('pending_')) {
-    const description =
-      'Extract every product listed on this ecommerce search results page: product name, current price as a number in INR, availability/stock status, product image URL, and the product detail page URL.'
-    const created = await createScraper(listingUrl, description)
-    if (!created?.collector_id) throw new Error('Bright Data did not return a collector id for PULSE Mart')
-    collectorId = created.collector_id
-    await supabase.from('scraper_collectors').upsert(
-      {
-        monitor_source_id: source.id,
-        collector_id: collectorId,
-        source: 'LAB_STORE',
-        target_url: listingUrl,
-        status: 'lab',
-        config: { lab: true, kind: 'STORE' },
-      },
-      { onConflict: 'monitor_source_id' }
-    )
-    await supabase.from('monitor_sources').update({ collector_id: collectorId }).eq('id', source.id)
+/** Persist a freshly built collector so it is never built twice. */
+async function persistLabCollector(monitorSourceId: string, collectorId: string): Promise<void> {
+  const { error: upsertError } = await supabase.from('scraper_collectors').upsert(
+    {
+      monitor_source_id: monitorSourceId,
+      collector_id: collectorId,
+      source: 'LAB_STORE',
+      target_url: storeListingUrl(),
+      status: 'lab',
+      config: { lab: true, kind: 'STORE' },
+    },
+    { onConflict: 'monitor_source_id' }
+  )
+  if (upsertError) throw new Error(`Failed to persist store collector: ${upsertError.message}`)
+  const { error: updateError } = await supabase
+    .from('monitor_sources')
+    .update({ collector_id: collectorId })
+    .eq('id', monitorSourceId)
+  if (updateError) throw new Error(`Failed to link collector to source: ${updateError.message}`)
+}
+
+/**
+ * Full infra for scraping paths (inject/healing/baseline verification). These
+ * only ever run after a baseline exists, so the collector must already be
+ * provisioned — this function never triggers a minutes-long AI build.
+ */
+async function ensureStoreInfrastructure(slug: string): Promise<StoreInfra> {
+  const page = await getStorePage(slug)
+  if (!page?.product_id) throw new Error('Store page has no catalog link — seed the store first')
+
+  const found = await findLabInfra()
+  const { monitorId, monitorSourceId } = await ensureLabMonitorAndSource(page.product_id)
+  if (isPlaceholderId(found.collectorId)) {
+    throw new Error('PULSE Mart collector is still provisioning — give it a moment and retry')
   }
 
-  infraCache = {
-    monitorId: labMonitor.id,
-    monitorSourceId: source.id,
+  return {
+    monitorId,
+    monitorSourceId,
     productId: page.product_id,
     variantId: null,
-    collectorId: collectorId!,
+    collectorId: found.collectorId!,
   }
-  return infraCache
 }
 
 /** Loose product-name identity — heals can reshape URLs, names survive. */
@@ -189,6 +233,13 @@ async function pickObservation(infra: StoreInfra, slug: string, sessionId: strin
   return { raw, candidates, chosen, observation }
 }
 
+/**
+ * Start a store session FAST — DB-only work plus at most two cheap Bright
+ * Data trigger calls happen inline; anything slow (AI collector build,
+ * baseline crawl) is parked in session.provisionJob and driven step-by-step
+ * by the browser polling /api/lab/store/heal-step while status is
+ * CAPTURING_BASELINE. This keeps every request inside the serverless budget.
+ */
 export async function startStoreSession(slug: string): Promise<LabSession & { events: import('./store').LabEvent[] }> {
   const id = newId()
   const page = await getStorePage(slug)
@@ -220,14 +271,104 @@ export async function startStoreSession(slug: string): Promise<LabSession & { ev
 
   try {
     await log(id, 'info', 'PROVISIONING', 'PULSE Mart — our own demo ecommerce, built to showcase how PULSE works')
+    await ensureLabMonitorAndSource(page.product_id)
+    const found = await findLabInfra()
+    const reuse = !isPlaceholderId(found.collectorId)
+
+    const job: ProvisionJob = {
+      phase: reuse ? 'baseline' : 'collector',
+      startedAt: new Date().toISOString(),
+    }
+    if (reuse) {
+      session.productionCollectorId = found.collectorId!
+      session.labCollectorId = found.collectorId!
+      await log(id, 'success', 'PROVISIONING', `Collector ${found.collectorId!.slice(0, 14)}… locked onto the live storefront`)
+    } else {
+      await log(id, 'info', 'PROVISIONING', 'Provisioning a dedicated Bright Data AI collector — building step-by-step while this page stays open')
+    }
+    session.provisionJob = job
+    await saveSession(session)
+    return (await loadSession(id))!
+  } catch (err) {
+    session.status = 'SESSION_FAILED'
+    session.provisionJob = null
+    await log(id, 'error', 'PROVISIONING', err instanceof Error ? err.message : String(err))
+    await saveSession(session)
+    return (await loadSession(id))!
+  }
+}
+
+const PROVISION_TIMEOUT_MS = 15 * 60 * 1000
+
+/**
+ * Client-stepped baseline capture — ONE cheap action per invocation while a
+ * session is CAPTURING_BASELINE: trigger the AI build, poll its progress, or
+ * run the final baseline crawl (≤45s). Always inside the serverless budget.
+ */
+async function advanceStoreBaseline(session: LabSession): Promise<LabSession> {
+  const id = session.id
+  const slug = session.slug!
+  const fail = async (msg: string): Promise<LabSession> => {
+    session.status = 'SESSION_FAILED'
+    session.provisionJob = null
+    await log(id, 'error', 'BASELINE', msg)
+    await saveSession(session)
+    return (await loadSession(id))!
+  }
+
+  try {
+    let job = session.provisionJob
+    if (!job) return fail('Baseline stepped without provisioning state — restart the session')
+
+    if (job.phase === 'collector') {
+      await log(id, 'info', 'BUILDING', 'Building a scraper — planner is reading the live page')
+      const created = await startCollectorBuild(storeListingUrl(), EXTRACTOR_DESCRIPTION)
+      job = { ...job, phase: 'building', templateId: created.collector_id, startedAt: job.startedAt }
+      session.provisionJob = job
+      await saveSession(session)
+      return (await loadSession(id))!
+    }
+
+    if (job.phase === 'building') {
+      if (!job.templateId || isPlaceholderId(job.templateId)) return fail('Provisioning lost its template id — restart the session')
+      if (Date.now() - Date.parse(job.startedAt) > PROVISION_TIMEOUT_MS) {
+        return fail('Bright Data template build timed out after 15 minutes')
+      }
+
+      const step = await getTemplateBuildProgress(job.templateId)
+      if (step.kind === 'running') {
+        if (step.step && step.step !== job.lastStep) {
+          job.lastStep = step.step
+          session.provisionJob = job
+          await log(id, 'info', 'BUILDING', `Build step: ${step.step}`)
+          await saveSession(session)
+        }
+        return (await loadSession(id))!
+      }
+      if (step.kind === 'failed') {
+        return fail(`AI template generation finished with status "${step.status}"`)
+      }
+
+      // Build done — persist so it is never built again.
+      const { monitorSourceId } = await ensureLabMonitorAndSource(null)
+      await persistLabCollector(monitorSourceId, job.templateId)
+      session.productionCollectorId = job.templateId
+      session.labCollectorId = job.templateId
+      session.provisionJob = { ...job, phase: 'baseline' }
+      await log(id, 'success', 'PROVISIONING', `Collector ${job.templateId.slice(0, 14)}… locked onto the live storefront`)
+      await saveSession(session)
+      return (await loadSession(id))!
+    }
+
+    // phase === 'baseline': one real crawl against the live storefront.
     const infra = await ensureStoreInfrastructure(slug)
-    await log(id, 'success', 'PROVISIONING', `Collector ${infra.collectorId.slice(0, 14)}… locked onto the live storefront`)
+    session.provisionJob = null
 
     await log(id, 'info', 'BASELINE', 'Running the real collector against the live storefront — read-only')
     const { chosen, observation } = await pickObservation(infra, slug, id, session.label)
 
     if (!chosen || !observation || !(observation.price > 0)) {
-      throw new Error('Baseline failed — collector could not extract a price for this product from the live page')
+      return fail('Baseline failed — collector could not extract a price for this product from the live page')
     }
 
     const validation = await validateAndNormalizeObservation(observation, {
@@ -237,7 +378,7 @@ export async function startStoreSession(slug: string): Promise<LabSession & { ev
       variantId: undefined,
     })
     if (validation.status !== 'VERIFIED') {
-      throw new Error(`Baseline rejected by the gate (${validation.status}) — restart the session`)
+      return fail(`Baseline rejected by the gate (${validation.status}) — restart the session`)
     }
 
     session.productionCollectorId = infra.collectorId
@@ -269,10 +410,7 @@ export async function startStoreSession(slug: string): Promise<LabSession & { ev
     await saveSession(session)
     return (await loadSession(id))!
   } catch (err) {
-    session.status = 'SESSION_FAILED'
-    await log(id, 'error', 'BASELINE', err instanceof Error ? err.message : String(err))
-    await saveSession(session)
-    return (await loadSession(id))!
+    return fail(err instanceof Error ? err.message : String(err))
   }
 }
 
@@ -466,7 +604,13 @@ async function beginStoreHealing(
  */
 export async function advanceStoreHealing(sessionId: string): Promise<LabSession> {
   const session = await loadSession(sessionId)
-  if (!session || session.status !== 'HEALING' || !session.healJob) return session as LabSession
+  if (!session) throw new Error('Session not found')
+
+  // Baseline capture (including first-time collector provisioning) is stepped
+  // by the same browser loop that drives healing.
+  if (session.status === 'CAPTURING_BASELINE') return advanceStoreBaseline(session)
+
+  if (session.status !== 'HEALING' || !session.healJob) return session as LabSession
 
   const slug = session.slug!
   let infra: StoreInfra

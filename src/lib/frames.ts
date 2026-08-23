@@ -2,9 +2,10 @@ export const TOTAL_FRAMES = 258
 
 export const CRITICAL_FRAMES = 48
 
+export const FRAMES_PER_SHEET = 25
+
 const FRAME_WIDTH = 1920
 const FRAME_HEIGHT = 1080
-const FRAMES_PER_SHEET = 25
 const SHEET_COLS = 5
 
 interface SpriteSheetMeta {
@@ -95,30 +96,22 @@ export async function preloadCriticalFrames(onProgress?: (progress: number) => v
   }
 }
 
-export async function preloadAround(index: number, radius = 8, onProgress?: (progress: number) => void): Promise<void> {
-  await loadMetadata()
-  const start = Math.max(0, index - radius)
-  const end = Math.min(TOTAL_FRAMES - 1, index + radius)
-
-  const sheetIndices = new Set<number>()
-  for (let i = start; i <= end; i++) {
-    sheetIndices.add(getSheetIndex(i))
-  }
-
-  for (const sheetIdx of Array.from(sheetIndices)) {
-    await loadSheet(sheetIdx)
-    notifyProgress()
-    onProgress?.(readyCount)
-  }
-}
-
-export async function preloadAllFrames(onProgress?: (progress: number) => void): Promise<void> {
+/**
+ * Keep ONLY a small window of sprite sheets decoded around the current one.
+ * Each sheet is 9600×5400 px (~207 MB decoded), so holding all 11 at once
+ * exhausts GPU/memory and freezes the tab. Sheets outside the window are
+ * dropped from the cache, letting the browser reclaim their bitmaps.
+ */
+export async function ensureSheetWindow(centerSheetIndex: number, radius = 1): Promise<void> {
   const meta = await loadMetadata()
-  const sheetCount = meta.sheets
-  for (let i = 0; i < sheetCount; i++) {
-    await loadSheet(i)
-    notifyProgress()
-    onProgress?.(readyCount)
+  const lo = Math.max(0, centerSheetIndex - radius)
+  const hi = Math.min(meta.sheets - 1, centerSheetIndex + radius)
+
+  for (let i = lo; i <= hi; i++) {
+    if (!sheetCache.get(i)?.complete && !sheetPromises.has(i)) void loadSheet(i)
+  }
+  for (const idx of Array.from(sheetCache.keys())) {
+    if (idx < lo || idx > hi) sheetCache.delete(idx)
   }
 }
 

@@ -7,8 +7,10 @@ import {
   approveHeal,
   createCollectorAi,
   getHealProgress,
+  getTemplateBuildProgress,
   healCollectorFull,
   runCollector,
+  startCollectorBuild,
   startHeal,
 } from './http-client'
 
@@ -95,6 +97,9 @@ export async function approveScraper(collectorId: string, reject = false): Promi
 
 /** Stepped-healing primitives used by the Resilience Lab's state machine. */
 export { startHeal, getHealProgress, approveHeal }
+
+/** Stepped collector provisioning — one fast trigger, then cheap progress polls. */
+export { startCollectorBuild, getTemplateBuildProgress }
 
 export function isBrightDataConfigured(): boolean {
   return !!process.env.BRIGHTDATA_API_KEY

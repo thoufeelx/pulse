@@ -79,13 +79,8 @@ export default function FrameAnimation() {
         loaded++
         setLoadingPct(Math.round((loaded / meta.sheets) * 100))
         if (loaded >= criticalSheets) {
-          // Start background loading of remaining sheets
-          for (let j = criticalSheets; j < meta.sheets; j++) {
-            const bgImg = new Image()
-            bgImg.src = sheetUrl(j)
-            bgImg.decoding = 'async'
-            sheetCacheRef.current.set(j, bgImg)
-          }
+          // Sheets beyond the critical set stream in lazily via the scroll
+          // watcher below — preloading all 11 (~2 GB decoded) freezes tabs.
           setIsLoading(false)
         }
       }
@@ -176,9 +171,10 @@ export default function FrameAnimation() {
       if (current === lastScrollFrame) return
       lastScrollFrame = current
 
-      // Preload ±2 sheets around current position
+      // Keep only ±1 sheet around the current position; evict the rest so
+      // decoded memory stays bounded (~3 sheets max).
       const centerSheet = getSheetIndex(current)
-      for (let i = Math.max(0, centerSheet - 2); i <= Math.min(meta.sheets - 1, centerSheet + 2); i++) {
+      for (let i = Math.max(0, centerSheet - 1); i <= Math.min(meta.sheets - 1, centerSheet + 1); i++) {
         if (!sheetCacheRef.current.has(i) && !sheetLoadingRef.current.has(i)) {
           sheetLoadingRef.current.add(i)
           const img = new Image()
@@ -186,8 +182,14 @@ export default function FrameAnimation() {
           img.decoding = 'async'
           sheetCacheRef.current.set(i, img)
           img.onload = () => sheetLoadingRef.current.delete(i)
-          img.onerror = () => sheetLoadingRef.current.delete(i)
+          img.onerror = () => {
+            sheetCacheRef.current.delete(i)
+            sheetLoadingRef.current.delete(i)
+          }
         }
+      }
+      for (const idx of Array.from(sheetCacheRef.current.keys())) {
+        if (idx < centerSheet - 1 || idx > centerSheet + 1) sheetCacheRef.current.delete(idx)
       }
     }
 

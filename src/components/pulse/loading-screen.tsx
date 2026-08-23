@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { CRITICAL_FRAMES, onFrameReady, preloadCriticalFrames, preloadAllFrames } from '@/lib/frames'
+import { CRITICAL_FRAMES, onFrameReady, preloadCriticalFrames } from '@/lib/frames'
 
 const FALLBACK_MS = 20000
 
@@ -39,7 +39,8 @@ export default function LoadingScreen() {
     const off = onFrameReady((count) => {
       setReady(count)
       if (count >= CRITICAL_FRAMES) {
-        void preloadAllFrames()
+        // No full preload here — sheets stream in around the scroll position
+        // via ensureSheetWindow; preloading all 11 freezes the tab.
         setTimeout(finish, 350)
       }
     })

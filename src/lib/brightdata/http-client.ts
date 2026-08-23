@@ -182,7 +182,12 @@ export interface CreatedCollector {
   status: string
 }
 
-export async function createCollectorAi(url: string, description: string, pollBudgetMs = 540_000): Promise<CreatedCollector> {
+/**
+ * STEP 1 of stepped collector provisioning — two fast POSTs that kick off
+ * Bright Data's AI template builder and return immediately. The build itself
+ * runs server-side inside Bright Data; poll it with getTemplateBuildProgress.
+ */
+export async function startCollectorBuild(url: string, description: string): Promise<CreatedCollector> {
   const name = `pulse-${Date.now()}`
   const template = await bdJson<{ id?: string }>('/dca/collector', {
     method: 'POST',
@@ -202,13 +207,32 @@ export async function createCollectorAi(url: string, description: string, pollBu
     method: 'POST',
     body: { description, urls: [url] },
   })
+  return { collector_id: collectorId, name, status: 'building' }
+}
 
+/** STEP 2..n — one cheap progress poll of the AI template build. */
+export async function getTemplateBuildProgress(collectorId: string): Promise<
+  | { kind: 'running'; step?: string }
+  | { kind: 'done'; progress: BdProgress }
+  | { kind: 'failed'; status: string; progress: BdProgress }
+> {
+  const progress = await bdJson<BdProgress>(`/dca/collectors/${collectorId}/automate_template/progress`)
+  if (progress.status === DONE) return { kind: 'done', progress }
+  if ((HEAL_TERMINAL_FAIL as readonly string[]).includes(progress.status)) {
+    return { kind: 'failed', status: progress.status, progress }
+  }
+  return { kind: 'running', step: typeof progress.step === 'string' ? progress.step : undefined }
+}
+
+export async function createCollectorAi(url: string, description: string, pollBudgetMs = 540_000): Promise<CreatedCollector> {
+  const started = await startCollectorBuild(url, description)
+  const collectorId = started.collector_id
   const deadline = Date.now() + pollBudgetMs
   while (Date.now() < deadline) {
-    const progress = await bdJson<BdProgress>(`/dca/collectors/${collectorId}/automate_template/progress`)
-    if (progress.status === DONE) return { collector_id: collectorId, status: 'done' }
-    if ((HEAL_TERMINAL_FAIL as readonly string[]).includes(progress.status)) {
-      throw new Error(`AI template generation finished with status "${progress.status}"`)
+    const step = await getTemplateBuildProgress(collectorId)
+    if (step.kind === 'done') return { collector_id: collectorId, status: 'done' }
+    if (step.kind === 'failed') {
+      throw new Error(`AI template generation finished with status "${step.status}"`)
     }
     await sleep(5000)
   }

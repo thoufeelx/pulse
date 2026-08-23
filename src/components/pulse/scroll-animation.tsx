@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { getFrame, preloadAllFrames, preloadAround } from '@/lib/frames'
+import { getFrame, preloadCriticalFrames, ensureSheetWindow, FRAMES_PER_SHEET } from '@/lib/frames'
 
 const TOTAL_FRAMES = 258
 const TRACK_HEIGHTS = 14
@@ -65,7 +65,7 @@ export default function ScrollAnimation() {
     }
     resize()
 
-    void preloadAllFrames()
+    void preloadCriticalFrames()
 
     const drawCover = (frame: SpriteFrame): boolean => {
       if (!frame.complete || frame.width === 0) return false
@@ -73,9 +73,12 @@ export default function ScrollAnimation() {
     }
 
     const ensureFramesLoaded = (centerIndex: number) => {
-      if (Math.abs(centerIndex - lastPreloadRef.current) < 3) return
-      lastPreloadRef.current = centerIndex
-      void preloadAround(centerIndex, 6)
+      const centerSheet = Math.floor(centerIndex / FRAMES_PER_SHEET)
+      if (centerSheet === lastPreloadRef.current) return
+      lastPreloadRef.current = centerSheet
+      // Windowed loading: current sheet ±1, everything else evicted — keeps
+      // decoded memory bounded (~3 sheets max) instead of pinning all 11.
+      void ensureSheetWindow(centerSheet, 1)
     }
 
     const render = () => {

@@ -50,10 +50,17 @@ test.describe('Resilience Lab — real break/heal cycle', () => {
     if (!created.id) throw new Error(`start failed: ${created.error ?? 'unknown'}`)
     let session = created
 
-    const baselineDeadline = Date.now() + 6 * 60 * 1000
+    // Baseline (including first-time collector provisioning) is stepped: the
+    // browser drives it via heal-step polls, so the test does the same.
+    const baselineDeadline = Date.now() + 12 * 60 * 1000
     while (session.status === 'CAPTURING_BASELINE' && Date.now() < baselineDeadline) {
       await new Promise((r) => setTimeout(r, 4000))
-      session = await fetchSession(request, session.id)
+      try {
+        session = await driveHealStep(request, session.id)
+      } catch {
+        session = await fetchSession(request, session.id)
+      }
+      console.log(`[lab-test] baseline step: ${session.status}`)
     }
     expect(session.status, 'baseline must arm before breaking anything').toBe('READY')
     expect(session.baseline?.normalized.price).toBeGreaterThan(0)

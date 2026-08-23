@@ -52,6 +52,21 @@ export interface HealJob {
   startedAt: string
 }
 
+/**
+ * Client-stepped provisioning state for the store lab. Creating Bright Data's
+ * AI collector can take minutes, so it never happens inside one request: the
+ * browser's existing poll loop drives these phases, one cheap step at a time.
+ */
+export type ProvisionPhase = 'collector' | 'building' | 'baseline'
+
+export interface ProvisionJob {
+  phase: ProvisionPhase
+  startedAt: string
+  /** Collector shell id returned by the trigger step (build not finished). */
+  templateId?: string
+  lastStep?: string
+}
+
 export interface LabSession {
   id: string
   sourceType: 'AMAZON' | 'FLIPKART' | 'WEB'
@@ -70,6 +85,7 @@ export interface LabSession {
   validationOutcome: Record<string, unknown> | null
   healingEventId: string | null
   healJob?: HealJob | null
+  provisionJob?: ProvisionJob | null
   healedPrice: number | null
   recoveryNote: string | null
   events: LabEvent[]
