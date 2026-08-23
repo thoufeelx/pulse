@@ -176,7 +176,7 @@ export default function MonitorDetailPage() {
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
 
       <div className="md-bg" aria-hidden="true">
-        <img src="/last.jpeg" alt="" draggable={false} />
+        <img src="/last.webp" alt="" draggable={false} />
         <div className="md-bg-veil" />
       </div>
 

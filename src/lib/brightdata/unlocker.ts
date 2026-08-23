@@ -1,7 +1,4 @@
-import { exec } from 'child_process'
-import { promisify } from 'util'
-
-const execAsync = promisify(exec)
+import { unlockerHtml } from './http-client'
 
 export interface LiveSearchResult {
   name: string
@@ -59,13 +56,31 @@ function parseAmazonHtml(html: string): LiveSearchResult[] {
 
 function parseFlipkartHtml(html: string): LiveSearchResult[] {
   const results: LiveSearchResult[] = []
-  const chunks = html.split(/<a[^>]*class="[^"]*s1Q9rs[^"]*"/).slice(1)
+  
+  // Try multiple selectors for Flipkart product cards
+  const selectors = [
+    /<a[^>]*class="[^"]*s1Q9rs[^"]*"/,  // old selector
+    /<a[^>]*class="[^"]*_1fQZEK[^"]*"/, // another common class
+    /<div[^>]*class="[^"]*_1AtVbE[^"]*"/, // product container
+  ]
+  
+  let chunks: string[] = []
+  for (const selector of selectors) {
+    chunks = html.split(selector).slice(1)
+    if (chunks.length > 1) break
+  }
+  
+  if (chunks.length <= 1) {
+    // Fallback: try to find product-like patterns
+    chunks = html.split(/<a[^>]*href="[^"]*\/p\/[^"]*"/).slice(1)
+  }
 
   for (const chunk of chunks) {
-    const end = chunk.indexOf('</a>')
-    const card = chunk.slice(0, end > 0 ? end : chunk.length)
+    const end = chunk.indexOf('</a>') > 0 ? chunk.indexOf('</a>') : 
+                chunk.indexOf('</div>') > 0 ? chunk.indexOf('</div>') : chunk.length
+    const card = chunk.slice(0, end)
     const name = cleanText(card)
-    if (!name) continue
+    if (!name || name.length < 3) continue
 
     const priceMatch = card.match(/₹\s*([\d,]+(?:\.\d+)?)/)
     const price = parseFloat((priceMatch?.[1] || '').replace(/,/g, ''))
@@ -127,9 +142,10 @@ function parseCromaHtml(html: string): LiveSearchResult[] {
   return results
 }
 
-export async function scrapeHtml(url: string, extraArgs = ''): Promise<string> {
-  const { stdout } = await execAsync(`bdata scrape "${url}" --format html ${extraArgs}`, { timeout: 90000, maxBuffer: 50 * 1024 * 1024 })
-  return stdout
+// `extraArgs` existed for CLI flags (e.g. "--country in") — the HTTP unlocker
+// handles geo on the zone side, so they are accepted and ignored.
+export async function scrapeHtml(url: string, _extraArgs = ''): Promise<string> {
+  return unlockerHtml(url)
 }
 
 export async function liveSearchProducts(query: string, source: 'AMAZON' | 'FLIPKART' | 'WEB' = 'AMAZON'): Promise<LiveSearchResult[]> {

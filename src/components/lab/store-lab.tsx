@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { LabEvent, LabSession } from '@/lib/lab/store'
 import type { StoreEdit, StoreField, StorePage } from '@/lib/store/types'
 import { renderFieldLines } from '@/lib/store/render'
@@ -125,6 +125,44 @@ const CSS = `
 .hist-chip{flex:none;background:rgba(11,13,14,0.85);border:1px solid rgba(255,255,255,0.09);border-radius:10px;padding:9px 13px;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:10px;color:rgba(255,255,255,0.6);cursor:pointer;transition:border-color .25s;line-height:1.7;}
 .hist-chip:hover{border-color:rgba(255,59,59,0.5);}
 .hist-chip .st{font-weight:700;}
+
+/* STAY-ON-PAGE GUARD — shown the whole time a live run is driving Bright Data */
+.stay-banner{position:sticky;top:10px;z-index:60;display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,rgba(255,184,77,0.16),rgba(255,184,77,0.07));border:1px solid rgba(255,184,77,0.55);border-radius:12px;padding:11px 16px;margin-bottom:14px;backdrop-filter:blur(8px);animation:banner-in .4s ease;}
+.stay-banner .ico{font-size:17px;animation:blink-warn 1.1s ease-in-out infinite;}
+@keyframes blink-warn{0%,100%{opacity:1;}50%{opacity:.25;}}
+.stay-banner b{color:#ffd58a;}
+.stay-banner span.txt{font-size:12px;line-height:1.55;color:rgba(255,236,200,0.92);}
+.stay-banner .clock{margin-left:auto;flex:none;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:13px;font-weight:700;color:#ffb84d;}
+
+/* LIVE HEALING RAIL — every lit step is real state, never cosmetic */
+.stages{display:flex;align-items:center;background:rgba(11,13,14,0.82);border:1px solid rgba(255,255,255,0.09);border-radius:14px;padding:16px 20px;margin-bottom:16px;overflow-x:auto;}
+.stage{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:72px;}
+.stage-dot{width:27px;height:27px;border-radius:50%;border:2px solid rgba(255,255,255,0.16);display:flex;align-items:center;justify-content:center;font-size:12px;color:rgba(255,255,255,0.32);background:#0a0c0d;transition:all .45s;}
+.stage.done .stage-dot{border-color:rgba(46,229,107,0.55);color:#2ee56b;background:rgba(46,229,107,0.08);}
+.stage.active .stage-dot{border-color:#ff3b3b;color:#ff3b3b;box-shadow:0 0 18px rgba(255,59,59,0.55);animation:stage-pulse 1.15s ease-in-out infinite;}
+@keyframes stage-pulse{0%,100%{transform:scale(1);}50%{transform:scale(1.18);}}
+.stage-name{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:8.5px;letter-spacing:1.3px;color:rgba(255,255,255,0.38);white-space:nowrap;}
+.stage.active .stage-name{color:#fff;}
+.stage.done .stage-name{color:rgba(46,229,107,0.75);}
+.stage-link{height:2px;flex:1;min-width:16px;background:rgba(255,255,255,0.1);margin:0 7px 19px;border-radius:2px;position:relative;overflow:hidden;}
+.stage-link.done{background:rgba(46,229,107,0.45);}
+.stage-link.active::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,59,59,0.8),transparent);animation:rail-sweep 1.05s linear infinite;}
+@keyframes rail-sweep{from{transform:translateX(-100%);}to{transform:translateX(100%);}}
+
+/* BIG HEALING VISUAL — concentric pulse rings while Bright Data repairs */
+.heal-visual{display:flex;align-items:center;gap:18px;background:rgba(11,13,14,0.82);border:1px solid rgba(255,184,77,0.35);border-radius:16px;padding:16px 20px;margin-bottom:16px;}
+.rings{position:relative;width:64px;height:64px;flex:none;}
+.rings i{position:absolute;inset:0;border:2px solid #2ee56b;border-radius:50%;opacity:0;animation:ring-out 1.9s cubic-bezier(.2,.6,.35,1) infinite;}
+.rings i:nth-child(2){animation-delay:.65s;}
+.rings i:nth-child(3){animation-delay:1.3s;}
+@keyframes ring-out{0%{transform:scale(.28);opacity:.95;}100%{transform:scale(1);opacity:0;}}
+.rings .core{position:absolute;inset:24px;background:#2ee56b;border-radius:50%;box-shadow:0 0 18px #2ee56b;animation:core-beat 1.9s ease-in-out infinite;}
+@keyframes core-beat{0%,100%{transform:scale(1);opacity:.85;}42%{transform:scale(1.35);opacity:1;}}
+.hv-copy{min-width:0;}
+.hv-title{font-family:var(--font-poppins),'Poppins',sans-serif;font-weight:700;font-size:14.5px;letter-spacing:1px;color:#2ee56b;text-transform:uppercase;}
+.hv-sub{font-size:12px;line-height:1.6;color:rgba(235,238,232,0.72);margin-top:4px;}
+.hv-sub b{color:#ffd58a;}
+@media(max-width:640px){.heal-visual{flex-direction:column;text-align:center;}.stay-banner .clock{display:none;}}
 `
 
 function statusMeta(s?: string) {
@@ -179,10 +217,35 @@ export function StoreLab() {
     } catch {}
   }, [])
 
+  /**
+   * While Bright Data is repairing, the browser advances the state machine:
+   * each tick asks the server to perform ONE cheap heal step. The repair job
+   * itself lives inside Bright Data, so this works identically locally and on
+   * serverless.
+   */
   useEffect(() => {
     if (!session || !ACTIVE.has(session.status)) return
     const t = setInterval(() => void poll(session.id), 1500)
-    return () => clearInterval(t)
+    let stepping = false
+    const step = async () => {
+      if (stepping) return
+      stepping = true
+      try {
+        const res = await fetch('/api/lab/store/heal-step', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId: session.id }),
+        })
+        if (res.ok) setSession(await res.json())
+      } catch {}
+      stepping = false
+    }
+    void step()
+    const s = setInterval(() => void step(), 4000)
+    return () => {
+      clearInterval(t)
+      clearInterval(s)
+    }
   }, [session?.id, session?.status, poll])
 
   const lastStatus = session?.status
@@ -190,6 +253,71 @@ export function StoreLab() {
     if (!lastStatus) return
     void loadHistory()
   }, [lastStatus, loadHistory])
+
+  /**
+   * STAY-ON-PAGE GUARD — while a live run is in flight this browser tab IS the
+   * state-machine driver (each poll performs one heal step). Refreshing or
+   * leaving stalls the run until someone reopens it, so we warn loudly:
+   * beforeunload catches refresh/close; a capture-phase click handler catches
+   * same-tab link navigation. External/new-tab links stay allowed.
+   */
+  const liveRun = !!session && ACTIVE.has(session.status)
+  const [elapsed, setElapsed] = useState(0)
+  useEffect(() => {
+    if (!liveRun) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+      return ''
+    }
+    const onClickCapture = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.('a')
+      if (!a) return
+      const href = a.getAttribute('href')
+      if (!href || href.startsWith('#')) return
+      if (a.target === '_blank') return // new tabs never interrupt the driver
+      try {
+        if (new URL(a.href, window.location.href).origin !== window.location.origin) return
+      } catch { return }
+      const ok = window.confirm(
+        'A live PULSE run is in progress.\n\nThis tab is driving Bright Data\'s repair step by step — leaving or refreshing now stalls the run.\n\nLeave anyway?'
+      )
+      if (!ok) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    document.addEventListener('click', onClickCapture, true)
+    const t0 = Date.parse(session?.healJob?.startedAt ?? session?.createdAt ?? '')
+    setElapsed(Math.max(0, Math.floor((Date.now() - t0) / 1000)))
+    const t = setInterval(() => setElapsed(Math.max(0, Math.floor((Date.now() - t0) / 1000))), 1000)
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      document.removeEventListener('click', onClickCapture, true)
+      clearInterval(t)
+    }
+  }, [liveRun, session?.healJob?.startedAt, session?.createdAt])
+
+  /** Which stage of the real pipeline is lit right now (-1 = idle between runs). */
+  const stageIndex = (() => {
+    switch (session?.status) {
+      case 'CAPTURING_BASELINE': return 0
+      case 'RUNNING': return 2
+      case 'HEALING': {
+        const p = session.healJob?.phase
+        if (p === 'verifying') return 5
+        if (p === 'gate_approved') return 4
+        return 3
+      }
+      case 'ANOMALY_DETECTED':
+      case 'RECOVERED':
+      case 'HEALTHY_PASS':
+      case 'HEAL_FAILED':
+        return 6
+      default: return -1
+    }
+  })()
 
   useEffect(() => {
     if (traceRef.current) traceRef.current.scrollTop = traceRef.current.scrollHeight
@@ -336,7 +464,9 @@ export function StoreLab() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sessionId: s.id,
-          edits: [{ field: 'price', kind: 'CLASS_RENAME', to: 'price--legacy' }],
+          // DELETE the price node — verified to genuinely kill extraction.
+          // (Class renames don't: the AI collector re-reads page structure.)
+          edits: [{ field: 'price', kind: 'REMOVE_NODE' }],
         }),
       })
       s = await injectRes.json()
@@ -426,6 +556,17 @@ export function StoreLab() {
     <div className="sl-root">
       <div className="sl-bg" />
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
+
+      {liveRun && (
+        <div className="stay-banner" role="alert">
+          <span className="ico">⚠</span>
+          <span className="txt">
+            <b>LIVE RUN IN PROGRESS — KEEP THIS TAB OPEN.</b> Don&apos;t refresh, close, or navigate away:
+            this tab is driving Bright Data&apos;s repair step by step, and the verdict streams into the terminal below.
+          </span>
+          <span className="clock">{String(Math.floor(elapsed / 60)).padStart(2, '0')}:{String(elapsed % 60).padStart(2, '0')}</span>
+        </div>
+      )}
 
       <div className="sl-head">
         <div className="sl-eyebrow">| &nbsp;PULSE MART&nbsp; |</div>
@@ -520,6 +661,45 @@ export function StoreLab() {
                   <a href={verdict.link} target="_blank" rel="noreferrer">{verdict.linkLabel}</a>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* LIVE HEALING RAIL — every lit stage is real pipeline state */}
+          {stageIndex >= 0 && (
+            <div className="stages" aria-label="healing pipeline progress">
+              {(['BASELINE', 'INJECT', 'DETECT', 'REPAIR', 'GATE', 'VERIFY', 'VERDICT'] as const).map((name, i) => {
+                const st = i < stageIndex ? 'done' : i === stageIndex ? 'active' : ''
+                const terminal = session.status !== 'HEALING' && session.status !== 'RUNNING' && session.status !== 'CAPTURING_BASELINE'
+                return (
+                  <Fragment key={name}>
+                    {i > 0 && <span className={`stage-link${st === 'active' ? ' active' : ''}${st === 'done' ? ' done' : ''}`} />}
+                    <div className={`stage${st ? ` ${st}` : ''}`}>
+                      <div className="stage-dot">{st === 'done' ? '✓' : terminal && i === 6 ? (session.status === 'RECOVERED' || session.status === 'HEALTHY_PASS' ? '✓' : '!') : ''}</div>
+                      <div className="stage-name">{name}</div>
+                    </div>
+                  </Fragment>
+                )
+              })}
+            </div>
+          )}
+
+          {/* BIG HEALING VISUAL — while Bright Data's repair job runs server-side */}
+          {session.status === 'HEALING' && (
+            <div className="heal-visual">
+              <div className="rings"><i /><i /><i /><span className="core" /></div>
+              <div className="hv-copy">
+                <div className="hv-title">
+                  {session.healJob?.phase === 'verifying'
+                    ? 'Verifying the repaired collector against the live page…'
+                    : session.healJob?.phase === 'gate_approved'
+                      ? 'Repair accepted — preparing verification re-run…'
+                      : 'Bright Data is regenerating the collector…'}
+                </div>
+                <div className="hv-sub">
+                  The AI repair runs <b>inside Bright Data</b> — planner reads the changed page, rewrites the extraction,
+                  and it must pass our validation gate before anything is published. Typical run: <b>1–10 minutes</b>.
+                </div>
+              </div>
             </div>
           )}
 

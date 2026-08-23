@@ -24,8 +24,11 @@ export async function runMonitorSource(monitorSourceId: string): Promise<Monitor
   if (!monitorSource) throw new Error(`Monitor source not found: ${monitorSourceId}`)
   if (!monitorSource.monitors.is_active) return { success: false, observations: [], errors: ['Monitor is inactive'], healingTriggered: false }
 
-  const collector = monitorSource.scraper_collectors?.[0]
-  if (!collector) {
+  // PostgREST returns the embedded relation as an object when the FK is
+  // one-to-one (unique constraint) and an array otherwise — accept both.
+  const embeddedCollectors = monitorSource.scraper_collectors
+  const collector = Array.isArray(embeddedCollectors) ? embeddedCollectors[0] : embeddedCollectors
+  if (!collector || Array.isArray(collector)) {
     return { success: false, observations: [], errors: ['No scraper configured. Please create a new monitor.'], healingTriggered: false }
   }
   if (String(collector.collector_id).startsWith('pending_') && (monitorSource.source_type === 'AMAZON' || monitorSource.source_type === 'FLIPKART')) {

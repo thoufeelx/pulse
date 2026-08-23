@@ -1,7 +1,16 @@
-import { exec } from 'child_process'
-import { promisify } from 'util'
-
-const execAsync = promisify(exec)
+/**
+ * Bright Data facade — kept on the exact signatures the pipeline was validated
+ * against, now backed by direct HTTPS calls (see ./http-client) instead of the
+ * `bdata` CLI. Same behavior locally AND on Vercel serverless.
+ */
+import {
+  approveHeal,
+  createCollectorAi,
+  getHealProgress,
+  healCollectorFull,
+  runCollector,
+  startHeal,
+} from './http-client'
 
 export interface ScraperRunResult {
   product_name: string
@@ -21,65 +30,42 @@ export interface CreateScraperResult {
   created_at?: string
 }
 
-async function runBdata(args: string[], timeoutMs = 300000): Promise<string> {
-  const cmd = `bdata ${args.join(' ')}`
-  const { stdout, stderr } = await execAsync(cmd, { timeout: timeoutMs, maxBuffer: 50 * 1024 * 1024 })
-  if (stderr && !stdout) throw new Error(`bdata error: ${stderr}`)
-  return stdout.trim()
-}
-
-function parseJsonOutput<T>(stdout: string): T {
-  const lines = stdout.split('\n')
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i].trim()
-    if (line.startsWith('{') || line.startsWith('[')) {
-      try { return JSON.parse(line) } catch { continue }
-    }
-  }
-  throw new Error('No JSON found in bdata output')
-}
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export async function createScraper(url: string, description: string): Promise<CreateScraperResult> {
   console.log(`[BrightData] Creating scraper for: ${url}`)
-  const stdout = await runBdata(['scraper', 'create', `"${url}"`, `"${description}"`, '--json'], 600000)
-  const result = parseJsonOutput<CreateScraperResult>(stdout)
+  const result = await createCollectorAi(url, description)
   console.log(`[BrightData] Scraper created: ${result.collector_id}`)
   return result
 }
 
 export async function runScraper(collectorId: string, url: string): Promise<ScraperRunResult[]> {
   console.log(`[BrightData] Running scraper ${collectorId} on: ${url}`)
-  // Under load Bright Data can switch a realtime scrape to batch mode, which
-  // legitimately takes minutes — give it generous room.
-  const stdout = await runBdata(['scraper', 'run', collectorId, `"${url}"`, '--json'], 900000)
-  const result = parseJsonOutput<ScraperRunResult[] | ScraperRunResult>(stdout)
-  const items = Array.isArray(result) ? result : [result]
+  // Under load Bright Data can switch a realtime crawl to batch mode — the
+  // client falls back to trigger/poll with a generous local budget.
+  const items = await runCollector(collectorId, url)
   console.log(`[BrightData] Got ${items.length} results`)
-  return items
+  return items as ScraperRunResult[]
 }
 
+/**
+ * Full repair loop: trigger → poll → auto-approve at the gate → poll to done.
+ * Bright Data runs one repair per collector at a time — an interrupted heal
+ * leaves a server-side job that answers "in progress" for a while; we retry
+ * through it.
+ */
 export async function healScraper(collectorId: string, description: string): Promise<{ status: string; message?: string }> {
   console.log(`[BrightData] Healing scraper ${collectorId}: ${description}`)
-  // Bright Data runs one repair per collector at a time — an interrupted heal
-  // leaves a server-side job that answers 409 for a while. Retry through it.
-  //
-  // --auto-approve --auto-save: the AI repair pauses at an approval gate where
-  // the regenerated code must be ACCEPTED (via API) before it is assigned.
-  // Without these flags the CLI stalls at the gate forever, so PULSE accepts
-  // the healed code programmatically and polls through to done.
   const MAX_ATTEMPTS = 3
   const RETRY_DELAY_MS = 45_000
   const HEAL_TIMEOUT_MS = 900_000 // full AI repair can legitimately take 10+ minutes
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      const stdout = await runBdata(
-        ['scraper', 'heal', collectorId, `"${description}"`, '--auto-approve', '--auto-save', '--json'],
-        HEAL_TIMEOUT_MS
-      )
-      return parseJsonOutput(stdout)
+      const progress = await healCollectorFull(collectorId, description, HEAL_TIMEOUT_MS)
+      return { status: String(progress.status ?? 'done'), message: undefined }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      const busy = /refactor job is still in progress|status:?\s*409/i.test(msg)
+      const busy = /refactor job is still in progress|status:?\s*409|another repair/i.test(msg)
       if (!busy || attempt === MAX_ATTEMPTS) {
         if (busy) {
           throw new Error(
@@ -90,19 +76,25 @@ export async function healScraper(collectorId: string, description: string): Pro
         throw err
       }
       console.log(`[BrightData] Heal blocked by in-progress repair job (409) — retry ${attempt}/${MAX_ATTEMPTS - 1} in ${RETRY_DELAY_MS / 1000}s`)
-      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS))
+      await sleep(RETRY_DELAY_MS)
     }
   }
   throw new Error('Heal retries exhausted')
 }
 
+/** Belt-and-braces acceptance for repairs parked at the approval gate. */
 export async function approveScraper(collectorId: string, reject = false): Promise<{ status: string }> {
-  const args = ['scraper', 'approve', collectorId, '--json']
-  if (reject) args.push('--reject')
-  console.log(`[BrightData] ${reject ? 'Rejecting' : 'Approving'} scraper ${collectorId}`)
-  const stdout = await runBdata(args)
-  return parseJsonOutput(stdout)
+  if (reject) {
+    // Rejection path was CLI-only; keep parity by surfacing it clearly.
+    throw new Error('Reject-at-gate is not supported over the HTTP API — let the repair expire instead')
+  }
+  console.log(`[BrightData] Approving scraper ${collectorId}`)
+  await approveHeal(collectorId)
+  return { status: 'approved' }
 }
+
+/** Stepped-healing primitives used by the Resilience Lab's state machine. */
+export { startHeal, getHealProgress, approveHeal }
 
 export function isBrightDataConfigured(): boolean {
   return !!process.env.BRIGHTDATA_API_KEY

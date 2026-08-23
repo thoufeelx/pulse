@@ -67,7 +67,7 @@ const STEPS = [
 
 const CSS = `
 .hiw{min-height:100vh;background:#000;color:#fff;position:relative;}
-.hiw::before{content:"";position:fixed;inset:0;background:url('/last.jpeg') center/cover no-repeat;opacity:.14;pointer-events:none;}
+.hiw::before{content:"";position:fixed;inset:0;background:url('/last.webp') center/cover no-repeat;opacity:.14;pointer-events:none;}
 .hiw::after{content:"";position:fixed;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,.2) 30%,rgba(0,0,0,.65));pointer-events:none;}
 .hiw-inner{position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:clamp(80px,10vh,140px) clamp(20px,4vw,48px) 120px;}
 .hiw-head{margin-bottom:clamp(56px,8vh,110px);}

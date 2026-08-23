@@ -49,3 +49,7 @@ test_*.html
 # transient artifacts
 /shots/
 lint-report.txt
+
+# local AI tooling (not for repo)
+.agents/
+.claude/

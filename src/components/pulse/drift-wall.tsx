@@ -218,6 +218,7 @@ const DriftWall = ({
   const [containerHeight, setContainerHeight] = useState(600)
   const [activeId, setActiveId] = useState<string | null>(null)
   const activeIdRef = useRef<string | null>(null)
+  const visibleRef = useRef(true)
   const [reduced, setReduced] = useState(false)
 
   useEffect(() => {
@@ -249,7 +250,14 @@ const DriftWall = ({
       setContainerHeight(entry.contentRect.height || 600)
     })
     ro.observe(containerRef.current)
-    return () => ro.disconnect()
+    const io = new IntersectionObserver(([entry]) => {
+      visibleRef.current = entry.isIntersecting
+    }, { threshold: 0 })
+    io.observe(containerRef.current)
+    return () => {
+      ro.disconnect()
+      io.disconnect()
+    }
   }, [])
 
   const baseVelocities = useMemo<number[]>(() => {
@@ -279,8 +287,14 @@ const DriftWall = ({
 
   useEffect(() => {
     const animate = (ts: number) => {
-      if (lastTsRef.current === null) lastTsRef.current = ts
-      const dt = Math.min(0.05, Math.max(0, ts - lastTsRef.current) / 1000)
+      // Offscreen wall (hidden chapter): skip work entirely but keep the loop
+      // alive so re-entry is instant when the chapter scrolls into view.
+      if (!visibleRef.current) {
+        lastTsRef.current = ts
+        rafRef.current = requestAnimationFrame(animate)
+        return
+      }
+      const dt = Math.min(0.05, Math.max(0, lastTsRef.current === null ? 0 : (ts - lastTsRef.current) / 1000))
       lastTsRef.current = ts
 
       const maxTilt = parallax * 8

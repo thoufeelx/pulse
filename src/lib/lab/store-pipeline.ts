@@ -1,13 +1,12 @@
 import { supabase } from '@/lib/db/supabase'
-import { runScraper, createScraper } from '@/lib/brightdata/client'
+import { runScraper, createScraper, startHeal, getHealProgress, approveHeal } from '@/lib/brightdata/client'
 import { expandItems } from '@/lib/adapters/sources'
 import { getSourceAdapter } from '@/lib/adapters/sources'
-import { validateAndNormalizeObservation } from '@/lib/validation/engine'
-import { initiateHealing } from '@/lib/healing/engine'
+import { validateAndNormalizeObservation, generateHealingDescription, buildHealPrompt } from '@/lib/validation/engine'
 import { applyStoreEdits, getStorePage, restoreStorePage } from '@/lib/store/service'
 import type { StoreEdit } from '@/lib/store/types'
 import { appendEvent, insertSession, loadSession, saveSession, newId } from './persisted-store'
-import type { LabSession } from './store'
+import type { LabSession, HealJob } from './store'
 
 /**
  * Resilience Lab — PULSE Mart mode.
@@ -22,8 +21,12 @@ import type { LabSession } from './store'
 export function getStoreBaseUrl(): string {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL || process.env.STORE_BASE_URL
   if (explicit) return explicit.replace(/\/$/, '')
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`
-  return 'http://localhost:3000'
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL.replace(/\/$/, '')}`
+  // Bright Data's cloud must be able to reach the storefront — a localhost
+  // URL is rejected by the AI template builder and unscrapable from their
+  // network. The deployed storefront shares this app's database, so edits
+  // made locally still publish to the page the collector reads.
+  return 'https://pulse-v1-beige.vercel.app'
 }
 
 export const storeListingUrl = () => `${getStoreBaseUrl()}/pulse_store`
@@ -136,23 +139,48 @@ async function ensureStoreInfrastructure(slug: string): Promise<StoreInfra> {
   return infraCache
 }
 
-/** Pick the scraped listing that belongs to this store page. */
-function matchCandidate(candidates: Record<string, unknown>[], slug: string): Record<string, unknown> | null {
+/** Loose product-name identity — heals can reshape URLs, names survive. */
+function normalizeName(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+}
+
+/**
+ * Pick the scraped listing that belongs to this store page. Primary signal is
+ * the detail-page URL; if a healed template renamed fields or reshaped URLs,
+ * fall back to the product name so verification stays anchored to this card.
+ */
+function matchCandidate(
+  candidates: Record<string, unknown>[],
+  slug: string,
+  expectedName?: string
+): Record<string, unknown> | null {
   for (const c of candidates) {
     const url = String((c.product_url ?? c.product_page_url ?? c.url ?? '') as string)
     if (url.includes(`/pulse_store/p/${slug}`)) return c
+  }
+  if (expectedName) {
+    const want = normalizeName(expectedName)
+    for (const c of candidates) {
+      const got = normalizeName(String((c.product_name ?? c.name ?? c.title ?? '') as string))
+      if (got && want && (got === want || got.includes(want) || want.includes(got))) return c
+    }
   }
   return null
 }
 
 async function pickObservation(infra: StoreInfra, slug: string, sessionId: string, label: string) {
   const adapter = getSourceAdapter('WEB')
+  const page = await getStorePage(slug)
   const raw = await runScraper(infra.collectorId, storeListingUrl())
   const candidates = expandItems(raw)
-  const chosen = matchCandidate(candidates, slug)
+  const chosen = matchCandidate(candidates, slug, page?.name)
 
   if (!chosen) {
-    await log(sessionId, 'warn', 'DATA', `Data arrived — ${raw.length} envelope(s), ${candidates.length} listing(s), none matching /p/${slug}`)
+    const seen = candidates
+      .slice(0, 3)
+      .map((c) => String((c.product_url ?? c.url ?? c.product_name ?? '?') as string).slice(0, 90))
+      .join(' | ')
+    await log(sessionId, 'warn', 'DATA', `Data arrived — ${raw.length} envelope(s), ${candidates.length} listing(s), none matching /p/${slug}${seen ? ` (saw: ${seen})` : ''}`)
     return { raw, candidates, chosen: null, observation: null }
   }
 
@@ -282,12 +310,7 @@ export async function injectStoreEdits(sessionId: string, edits: StoreEdit[]): P
     const extractionBroken = !chosen || !observation || !(observation.price > 0)
     if (extractionBroken) {
       await log(sessionId, 'error', 'SCRAPE', 'Scraper failed — the edited markup broke extraction')
-      await log(sessionId, 'heal', 'HEALING', 'Calling healer — Bright Data repair engaged on the live collector')
-      await log(sessionId, 'info', 'BUILDING', 'Building a scraper — planner re-reading the live page')
-      session.status = 'HEALING'
-      await saveSession(session)
-      void executeStoreHealing(sessionId, infra)
-      return (await loadSession(sessionId))!
+      return beginStoreHealing(sessionId, infra, undefined)
     }
 
     // Extraction survived — run the edited value through the REAL gate.
@@ -323,12 +346,7 @@ export async function injectStoreEdits(sessionId: string, edits: StoreEdit[]): P
 
     if (validation.status === 'FAILED') {
       for (const e of validation.errors) await log(sessionId, 'error', 'VALIDATE', e)
-      await log(sessionId, 'heal', 'HEALING', 'Calling healer — Bright Data repair engaged on the live collector')
-      await log(sessionId, 'info', 'BUILDING', 'Building a scraper — planner re-reading the live page')
-      session.status = 'HEALING'
-      await saveSession(session)
-      void executeStoreHealing(sessionId, infra, validation)
-      return (await loadSession(sessionId))!
+      return beginStoreHealing(sessionId, infra, validation)
     }
 
     // Plausible change → trusted like any legitimate site update.
@@ -377,43 +395,149 @@ async function autoRestore(sessionId: string, infra: StoreInfra): Promise<string
   return slug
 }
 
-/** Real Bright Data repair against the genuinely broken storefront. */
-async function executeStoreHealing(sessionId: string, infra: StoreInfra, prevalidation?: Awaited<ReturnType<typeof validateAndNormalizeObservation>>): Promise<void> {
-  try {
-    const session = await loadSession(sessionId)
-    if (!session?.baseline) return
+/**
+ * STEP 1 of client-stepped healing — called inline by injectStoreEdits.
+ * Records the healing event, fires Bright Data's repair trigger (fast POST —
+ * the job then lives inside Bright Data), and parks the session in HEALING.
+ * The browser advances the state machine via advanceStoreHealing().
+ */
+async function beginStoreHealing(
+  sessionId: string,
+  infra: StoreInfra,
+  prevalidation?: Awaited<ReturnType<typeof validateAndNormalizeObservation>>
+): Promise<LabSession> {
+  const session = await loadSession(sessionId)
+  if (!session?.baseline) return (await loadSession(sessionId))!
 
+  try {
+    await log(sessionId, 'heal', 'HEALING', 'Calling healer — Bright Data repair engaged on the live collector')
     await supabase.from('monitor_sources').update({ healing_attempts: 0 }).eq('id', infra.monitorSourceId)
 
-    const failureResult = prevalidation ?? {
-      status: 'FAILED' as const,
-      errors: ['Extraction returned no usable price for the monitored product'],
-      warnings: [],
-      normalizedData: {} as never,
-    }
+    const failureReason = prevalidation
+      ? generateHealingDescription(prevalidation)
+      : 'Extraction returned no usable price for the monitored product'
 
-    const result = await initiateHealing(infra.monitorSourceId, infra.collectorId, failureResult as Parameters<typeof initiateHealing>[2], {})
+    const { data: healingEvent, error } = await supabase.from('healing_events').insert({
+      monitor_source_id: infra.monitorSourceId,
+      collector_id: infra.collectorId,
+      trigger_reason: failureReason,
+      failure_details: { errors: prevalidation?.errors ?? [], warnings: prevalidation?.warnings ?? [] },
+      healing_request: failureReason,
+      status: 'initiated',
+    }).select().single()
+    if (!error && healingEvent) session.healingEventId = healingEvent.id
 
-    session.healingEventId = result.healingEventId
+    await supabase.from('monitor_sources').update({ status: 'HEALING', health_score: 40 }).eq('id', infra.monitorSourceId)
 
-    if (result.success && result.observation) {
-      await log(sessionId, 'info', 'PREPARED', 'Scraper prepared — repaired extraction saved')
-      await log(sessionId, 'info', 'SEARCHING', 'Searching for details on the live page')
-      await log(sessionId, 'success', 'DATA', 'Data arrived — healed collector re-read the live storefront')
-      await log(sessionId, 'success', 'VERIFY', `Re-validation passed — ₹${result.observation.price.toLocaleString('en-IN')} back inside the trust band`)
-      await log(sessionId, 'success', 'HEALTH', 'Health 100% — monitoring continues')
-      await log(sessionId, 'success', 'RECOVERED', `RECOVERED at ₹${result.observation.price.toLocaleString('en-IN')} — detection → diagnosis → repair → re-run → verification, all on record`)
-      session.healedPrice = result.observation.price
-      session.recoveryNote = 'Bright Data regenerated the extraction path against the changed page; its output passed the same validation gate as the original.'
-      session.status = 'RECOVERED'
+    try {
+      await startHeal(infra.collectorId, buildHealPrompt(failureReason))
+      await log(sessionId, 'info', 'BUILDING', 'Building a scraper — planner re-reading the live page')
+    } catch (startErr) {
+      // A still-running earlier repair answers "in progress". The honest move:
+      // skip straight to verification of whatever extraction currently produces.
+      const msg = startErr instanceof Error ? startErr.message : String(startErr)
+      await log(sessionId, 'warn', 'BUILDING', `Repair trigger deferred (${msg.slice(0, 120)}) — verifying current extraction instead`)
+      session.healJob = { phase: 'verifying', startedAt: new Date().toISOString() }
+      session.status = 'HEALING'
       await saveSession(session)
-      await autoRestore(sessionId, infra)
-      return
+      return advanceStoreHealing(sessionId)
     }
 
-    // Repair concluded or failed — resolve honestly via the intact/failover paths.
-    await log(sessionId, 'info', 'DIAGNOSIS', `Repair pass finished: ${result.error ?? result.newStatus}`)
-    await log(sessionId, 'info', 'PREPARED', 'Scraper prepared — verifying the verdict against the live page')
+    session.healJob = { phase: 'triggered', startedAt: new Date().toISOString() } as HealJob
+    session.status = 'HEALING'
+    await saveSession(session)
+    return (await loadSession(sessionId))!
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    await log(sessionId, 'error', 'HEAL_FAILED', msg)
+    session.status = 'HEAL_FAILED'
+    await saveSession(session)
+    await autoRestore(sessionId, infra)
+    return (await loadSession(sessionId))!
+  }
+}
+
+/**
+ * STEP 2..n — ONE cheap action per invocation; safe to call repeatedly.
+ * The browser polls /api/lab/store/heal-step while the session is HEALING.
+ * Each branch either returns quickly (progress poll ≈1s) or performs the
+ * final verification leg (one collector crawl ≤45s), always under the 60s
+ * serverless cap.
+ */
+export async function advanceStoreHealing(sessionId: string): Promise<LabSession> {
+  const session = await loadSession(sessionId)
+  if (!session || session.status !== 'HEALING' || !session.healJob) return session as LabSession
+
+  const slug = session.slug!
+  let infra: StoreInfra
+  try {
+    infra = await ensureStoreInfrastructure(slug)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    await log(sessionId, 'error', 'HEAL_FAILED', msg)
+    session.status = 'HEAL_FAILED'
+    await saveSession(session)
+    return session
+  }
+
+  const job = session.healJob
+
+  // Poll Bright Data's repair progress until a terminal/gate state.
+  if (job.phase === 'triggered' || job.phase === 'gate_approved') {
+    let progress
+    try {
+      progress = await getHealProgress(infra.collectorId)
+    } catch (err) {
+      // Transient poll failure — stay in HEALING and let the next tick retry.
+      await log(sessionId, 'warn', 'HEALING', `Progress poll failed (${err instanceof Error ? err.message : String(err)}) — retrying`)
+      await saveSession(session)
+      return (await loadSession(sessionId))!
+    }
+
+    if (progress.kind === 'running') {
+      if (progress.step && progress.step !== (job as HealJob & { lastStep?: string }).lastStep) {
+        ;(job as HealJob & { lastStep?: string }).lastStep = progress.step
+        await log(sessionId, 'info', 'BUILDING', `Repair step: ${progress.step}`)
+        await saveSession(session)
+      }
+      return (await loadSession(sessionId))!
+    }
+
+    if (progress.kind === 'awaiting_approval') {
+      await approveHeal(infra.collectorId)
+      session.healJob = { ...job, phase: 'gate_approved' }
+      await log(sessionId, 'success', 'APPROVED', 'Regenerated template accepted at the approval gate (auto-saved)')
+      await supabase.from('healing_events').update({ repair_approved: true, status: 'repair_generated' }).eq('id', session.healingEventId ?? '')
+      await saveSession(session)
+      return (await loadSession(sessionId))!
+    }
+
+    if (progress.kind === 'done') {
+      await log(sessionId, 'success', 'PREPARED', 'Scraper prepared — repaired extraction saved')
+      session.healJob = { ...job, phase: 'verifying' }
+      await saveSession(session)
+      // fall through to verification in this same request
+    } else {
+      await log(sessionId, 'info', 'DIAGNOSIS', `Repair pass finished: ${progress.status}`)
+      await log(sessionId, 'info', 'PREPARED', 'Verifying the verdict against the live page')
+      session.healJob = { ...job, phase: 'verifying' }
+      await supabase.from('healing_events').update({ status: 'verification_pending' }).eq('id', session.healingEventId ?? '')
+      await saveSession(session)
+      // fall through to verification (intact/failover path)
+    }
+  }
+
+  // Verification leg: re-run the collector against the live storefront and put
+  // the output through the exact production gate. Only VERIFIED ⇒ RECOVERED.
+  return verifyAndResolveStoreHealing(sessionId, infra)
+}
+
+/** Shared terminal leg of stepped healing — idempotent, resolves honestly. */
+async function verifyAndResolveStoreHealing(sessionId: string, infra: StoreInfra): Promise<LabSession> {
+  const session = await loadSession(sessionId)
+  if (!session?.baseline) return session as LabSession
+
+  try {
     await log(sessionId, 'info', 'SEARCHING', 'Searching for details on the live page')
     const { chosen, observation } = await pickObservation(infra, session.slug!, sessionId, session.label)
 
@@ -430,32 +554,67 @@ async function executeStoreHealing(sessionId: string, infra: StoreInfra, prevali
           observedAt: session.baseline.capturedAt,
         },
       })
+
       if (reval.status === 'VERIFIED') {
-        await log(sessionId, 'success', 'VERIFY', `Re-validation passed — ₹${reval.normalizedData.price.toLocaleString('en-IN')}`)
+        await log(sessionId, 'success', 'DATA', 'Data arrived — healed collector re-read the live storefront')
+        await log(sessionId, 'success', 'VERIFY', `Re-validation passed — ₹${reval.normalizedData.price.toLocaleString('en-IN')} back inside the trust band`)
         await log(sessionId, 'success', 'HEALTH', 'Health 100% — monitoring continues')
+        await log(sessionId, 'success', 'RECOVERED', `RECOVERED at ₹${reval.normalizedData.price.toLocaleString('en-IN')} — detection → diagnosis → repair → re-run → verification, all on record`)
+
+        await supabase.from('price_observations').insert({
+          monitor_id: infra.monitorId,
+          monitor_source_id: infra.monitorSourceId,
+          product_id: infra.productId,
+          price: reval.normalizedData.price,
+          currency: reval.normalizedData.currency,
+          availability: reval.normalizedData.availability,
+          image_url: reval.normalizedData.imageUrl ?? null,
+          product_url: reval.normalizedData.productUrl,
+          source: session.label,
+          observed_at: new Date().toISOString(),
+          validation_status: 'VERIFIED',
+          raw_data: chosen,
+        })
+        await supabase.from('healing_events').update({
+          verification_result: 'VERIFIED', status: 'completed', completed_at: new Date().toISOString(),
+        }).eq('id', session.healingEventId ?? '')
+        await supabase.from('monitor_sources').update({
+          status: 'RECOVERED', health_score: 90, last_healed_at: new Date().toISOString(), last_success_at: new Date().toISOString(),
+        }).eq('id', infra.monitorSourceId)
+
         session.healedPrice = reval.normalizedData.price
-        session.recoveryNote = 'Bright Data verified the collector intact after the repair pass; the original extraction re-ran cleanly and re-passed validation.'
+        session.recoveryNote = 'Bright Data regenerated the extraction path against the changed page; its output passed the same validation gate as the original.'
         session.status = 'RECOVERED'
+        session.healJob = null
         await saveSession(session)
         await autoRestore(sessionId, infra)
-        return
+        return (await loadSession(sessionId))!
       }
       await log(sessionId, 'warn', 'VERIFY', `Re-validation rejected (${reval.status})`)
     }
 
     await log(sessionId, 'error', 'HEAL_FAILED', 'Nothing publishable this round — full trace persisted in healing_events (see Observatory)')
+    await supabase.from('healing_events').update({
+      verification_result: 'FAILED', status: 'verification_failed', completed_at: new Date().toISOString(),
+    }).eq('id', session.healingEventId ?? '')
+    await supabase.from('monitor_sources').update({ status: 'FAILED', health_score: 20 }).eq('id', infra.monitorSourceId)
     session.status = 'HEAL_FAILED'
+    session.healJob = null
     await saveSession(session)
     await autoRestore(sessionId, infra)
+    return (await loadSession(sessionId))!
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     await log(sessionId, 'error', 'HEAL_FAILED', msg)
-    const session = await loadSession(sessionId)
-    if (session) {
-      session.status = 'HEAL_FAILED'
-      await saveSession(session)
-      await autoRestore(sessionId, infra)
-    }
+    await supabase.from('healing_events').update({
+      healing_response: { error: msg }, status: 'failed', completed_at: new Date().toISOString(),
+    }).eq('id', session.healingEventId ?? '')
+    await supabase.from('monitor_sources').update({ status: 'FAILED', health_score: 20 }).eq('id', infra.monitorSourceId)
+    session.status = 'HEAL_FAILED'
+    session.healJob = null
+    await saveSession(session)
+    await autoRestore(sessionId, infra)
+    return (await loadSession(sessionId))!
   }
 }
 

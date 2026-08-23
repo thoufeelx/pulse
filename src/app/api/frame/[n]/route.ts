@@ -4,7 +4,8 @@ import { Readable } from 'stream'
 import path from 'path'
 
 const FRAME_DIR = path.join(process.cwd(), 'enhanced-ui-webp')
-const TOTAL_FRAMES = 258
+const FRAME_OFFSET = 25 // first 25 frames deleted
+const TOTAL_FRAMES = 233 // 258 - 25
 
 export async function GET(
   _req: Request,
@@ -15,7 +16,9 @@ export async function GET(
     return new Response('Not found', { status: 404 })
   }
 
-  const name = `ezgif-frame-${String(num).padStart(3, '0')}`
+  // Map logical frame (1-233) to actual file (026-258)
+  const actualFrameNum = num + FRAME_OFFSET
+  const name = `ezgif-frame-${String(actualFrameNum).padStart(3, '0')}`
   const avif = path.join(FRAME_DIR, `${name}.avif`)
   const webp = path.join(FRAME_DIR, `${name}.webp`)
   const png = path.join(FRAME_DIR, `${name}.png`)

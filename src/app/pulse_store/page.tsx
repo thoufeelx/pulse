@@ -17,11 +17,12 @@ const CSS = `
 .nc-root{min-height:100vh;background:#f6f7f9;color:#131a22;font-family:'Segoe UI',system-ui,-apple-system,'Inter',sans-serif;}
 .nc-wrap{max-width:1180px;margin:0 auto;padding:0 24px;}
 .nc-head{background:#fff;border-bottom:1px solid #e6e8ec;position:sticky;top:0;z-index:5;}
-.nc-head-row{display:flex;align-items:center;gap:28px;height:64px;}
+.nc-head-row{display:flex;align-items:center;gap:16px;height:64px;}
+@media(max-width:720px){.nc-head-row{gap:12px;}}
 .nc-logo{font-size:24px;font-weight:800;letter-spacing:-.5px;color:#0f62d6;text-decoration:none;display:flex;align-items:center;gap:8px;}
 .nc-logo .nc-cart-dot{width:26px;height:26px;border-radius:8px;background:#0f62d6;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:14px;}
-.nc-search{flex:1;display:flex;max-width:520px;border:2px solid #e6e8ec;border-radius:10px;overflow:hidden;background:#f6f7f9;}
-.nc-search input{flex:1;border:none;background:transparent;padding:10px 14px;font-size:14px;outline:none;}
+.nc-search{flex:1 1 0;min-width:0;display:flex;max-width:520px;border:2px solid #e6e8ec;border-radius:10px;overflow:hidden;background:#f6f7f9;}
+.nc-search input{flex:1 1 0;min-width:0;width:100%;border:none;background:transparent;padding:10px 14px;font-size:14px;outline:none;}
 .nc-search .nc-go{border:none;background:#0f62d6;color:#fff;padding:0 18px;font-weight:700;cursor:pointer;}
 .nc-nav{display:flex;gap:20px;font-size:13.5px;color:#42526b;margin-left:auto;}
 .nc-strip{background:linear-gradient(90deg,#0f62d6,#3b8bff);color:#fff;font-size:13px;padding:8px 0;text-align:center;}

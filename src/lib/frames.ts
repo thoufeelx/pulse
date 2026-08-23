@@ -1,91 +1,154 @@
-const TOTAL_FRAMES = 258
-const CONCURRENCY = 20
+export const TOTAL_FRAMES = 258
 
-// Frames revealed during the loading gate (intro segment). The rest stream in
-// in the background while the user watches the opening — the canvas already
-// falls back to the last decoded frame, so late frames are invisible.
 export const CRITICAL_FRAMES = 48
 
-const frameUrl = (index: number) => `/api/frame/${index + 1}?v=7`
+const FRAME_WIDTH = 1920
+const FRAME_HEIGHT = 1080
+const FRAMES_PER_SHEET = 25
+const SHEET_COLS = 5
 
-const cache: (HTMLImageElement | null)[] = new Array(TOTAL_FRAMES).fill(null)
-const pending = new Map<number, Promise<boolean>>()
+interface SpriteSheetMeta {
+  sheets: number
+  framesPerSheet: number
+  frameWidth: number
+  frameHeight: number
+  sheetWidth: number
+  sheetHeight: number
+  totalFrames: number
+  sheetFiles: string[]
+}
+
+let spriteMeta: SpriteSheetMeta | null = null
+const sheetCache: Map<number, HTMLImageElement> = new Map()
+const sheetPromises: Map<number, Promise<HTMLImageElement>> = new Map()
+const progressListeners = new Set<(ready: number) => void>()
 let readyCount = 0
 
-function loadFrame(index: number, onProgress?: (progress: number) => void): Promise<boolean> {
-  const existing = pending.get(index)
-  if (existing) return existing
-  const task = new Promise<boolean>((resolve) => {
+async function loadMetadata(): Promise<SpriteSheetMeta> {
+  if (spriteMeta) return spriteMeta
+  const res = await fetch('/frames/sprite-metadata.json')
+  if (!res.ok) throw new Error('Failed to load sprite metadata')
+  spriteMeta = await res.json()
+  return spriteMeta!
+}
+
+function getSheetIndex(frameIndex: number): number {
+  return Math.floor(frameIndex / FRAMES_PER_SHEET)
+}
+
+function getFramePosition(frameIndex: number): { col: number; row: number } {
+  const localIndex = frameIndex % FRAMES_PER_SHEET
+  return { col: localIndex % SHEET_COLS, row: Math.floor(localIndex / SHEET_COLS) }
+}
+
+function sheetUrl(sheetIndex: number): string {
+  return `/frames/sprite-${String(sheetIndex + 1).padStart(2, '0')}.webp?v=2`
+}
+
+async function loadSheet(sheetIndex: number): Promise<HTMLImageElement> {
+  const existing = sheetCache.get(sheetIndex)
+  if (existing?.complete) return existing
+
+  let promise = sheetPromises.get(sheetIndex)
+  if (promise) return promise
+
+  promise = (async () => {
     const img = new Image()
-    img.src = frameUrl(index)
+    img.src = sheetUrl(sheetIndex)
     img.decoding = 'async'
-    img.fetchPriority = index < CRITICAL_FRAMES ? 'high' : 'low'
-    cache[index] = img
-    img.decode()
-      .catch(() => undefined)
-      .finally(() => {
-        pending.delete(index)
-        readyCount += 1
-        onProgress?.(readyCount / TOTAL_FRAMES)
-        resolve(true)
-      })
-  })
-  pending.set(index, task)
-  return task
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve()
+      img.onerror = () => reject(new Error(`Failed to load sheet ${sheetIndex}`))
+    })
+    sheetCache.set(sheetIndex, img)
+    sheetPromises.delete(sheetIndex)
+    return img
+  })()
+
+  sheetPromises.set(sheetIndex, promise)
+  return promise
 }
 
-function pump(indices: number[], onProgress?: (progress: number) => void): Promise<void> {
-  return new Promise((resolve) => {
-    let next = 0
-    let active = 0
-    const tick = () => {
-      if (next >= indices.length && active === 0) {
-        resolve()
-        return
-      }
-      while (active < CONCURRENCY && next < indices.length) {
-        const index = indices[next]
-        next += 1
-        active += 1
-        void loadFrame(index, onProgress).finally(() => {
-          active -= 1
-          tick()
-        })
-      }
-    }
-    tick()
-  })
+function notifyProgress() {
+  readyCount++
+  progressListeners.forEach(fn => fn(readyCount))
 }
 
-const unloaded = (count: number) =>
-  Array.from({ length: count }, (_, i) => i).filter((i) => {
-    const img = cache[i]
-    return !img || !img.complete
-  })
+export function onFrameReady(listener: (ready: number) => void): () => void {
+  progressListeners.add(listener)
+  listener(readyCount)
+  return () => progressListeners.delete(listener)
+}
 
-// Preload frames around a specific index (for scroll-aware loading)
-export function preloadAround(index: number, radius = 8, onProgress?: (progress: number) => void): Promise<void> {
+export function getReadyCount(): number {
+  return readyCount
+}
+
+export async function preloadCriticalFrames(onProgress?: (progress: number) => void): Promise<void> {
+  await loadMetadata()
+  const criticalSheets = Math.ceil(CRITICAL_FRAMES / FRAMES_PER_SHEET)
+
+  for (let i = 0; i < criticalSheets; i++) {
+    await loadSheet(i)
+    notifyProgress()
+    onProgress?.(readyCount)
+  }
+}
+
+export async function preloadAround(index: number, radius = 8, onProgress?: (progress: number) => void): Promise<void> {
+  await loadMetadata()
   const start = Math.max(0, index - radius)
   const end = Math.min(TOTAL_FRAMES - 1, index + radius)
-  const indices = Array.from({ length: end - start + 1 }, (_, i) => start + i)
-  return pump(unloadedIndices(indices), onProgress)
+
+  const sheetIndices = new Set<number>()
+  for (let i = start; i <= end; i++) {
+    sheetIndices.add(getSheetIndex(i))
+  }
+
+  for (const sheetIdx of Array.from(sheetIndices)) {
+    await loadSheet(sheetIdx)
+    notifyProgress()
+    onProgress?.(readyCount)
+  }
 }
 
-function unloadedIndices(indices: number[]): number[] {
-  return indices.filter((i) => {
-    const img = cache[i]
-    return !img || !img.complete
-  })
+export async function preloadAllFrames(onProgress?: (progress: number) => void): Promise<void> {
+  const meta = await loadMetadata()
+  const sheetCount = meta.sheets
+  for (let i = 0; i < sheetCount; i++) {
+    await loadSheet(i)
+    notifyProgress()
+    onProgress?.(readyCount)
+  }
 }
 
-export function preloadCriticalFrames(onProgress?: (progress: number) => void): Promise<void> {
-  return pump(unloaded(CRITICAL_FRAMES), onProgress)
-}
+export function getFrame(frameIndex: number): {
+  draw: (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => boolean
+  width: number
+  height: number
+  complete: boolean
+} | null {
+  if (frameIndex < 0 || frameIndex >= TOTAL_FRAMES) return null
 
-export const preloadAllFrames = (onProgress?: (progress: number) => void): Promise<void> =>
-  pump(unloaded(TOTAL_FRAMES), onProgress)
+  const sheetIdx = getSheetIndex(frameIndex)
+  const sheet = sheetCache.get(sheetIdx)
+  if (!sheet?.complete) return null
 
-export const getFrame = (index: number): HTMLImageElement | null => {
-  if (index < 0 || index >= TOTAL_FRAMES) return null
-  return cache[index]
+  const { col, row } = getFramePosition(frameIndex)
+
+  return {
+    width: FRAME_WIDTH,
+    height: FRAME_HEIGHT,
+    complete: true,
+    draw: (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): boolean => {
+      const sx = col * FRAME_WIDTH
+      const sy = row * FRAME_HEIGHT
+      try {
+        ctx.drawImage(sheet, sx, sy, FRAME_WIDTH, FRAME_HEIGHT, x, y, w, h)
+        return true
+      } catch {
+        return false
+      }
+    }
+  }
 }

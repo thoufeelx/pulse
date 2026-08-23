@@ -17,7 +17,7 @@ for (const vp of VIEWPORTS) {
       await page.waitForTimeout(800)
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       expect(overflow, `${path} horizontal overflow at ${vp.name}: ${overflow}px`).toBeLessThanOrEqual(8)
-      await expect(page.locator('.lab-root, .obs-root').first()).toBeVisible()
+      await expect(page.locator('.sl-root, .obs-root').first()).toBeVisible()
     }
   })
 }

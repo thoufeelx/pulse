@@ -1,0 +1,22 @@
+{
+  "sheets": 11,
+  "framesPerSheet": 25,
+  "frameWidth": 1920,
+  "frameHeight": 1080,
+  "sheetWidth": 9600,
+  "sheetHeight": 5400,
+  "totalFrames": 258,
+  "sheetFiles": [
+    "sprite-01.webp",
+    "sprite-02.webp",
+    "sprite-03.webp",
+    "sprite-04.webp",
+    "sprite-05.webp",
+    "sprite-06.webp",
+    "sprite-07.webp",
+    "sprite-08.webp",
+    "sprite-09.webp",
+    "sprite-10.webp",
+    "sprite-11.webp"
+  ]
+}

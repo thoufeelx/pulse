@@ -99,7 +99,7 @@ function MonitorsHistory() {
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
 
       <div className="ms-bg" aria-hidden="true">
-        <img src="/last.jpeg" alt="" draggable={false} />
+        <img src="/last.webp" alt="" draggable={false} />
         <div className="ms-bg-veil" />
       </div>
 
@@ -415,7 +415,9 @@ const CSS = `
 }
 .ms-grid{
   display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(320px,1fr));
+  /* min() keeps a single column from exceeding narrow viewports (320px phones)
+     instead of letting the 320px track clip cards off-canvas. */
+  grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));
   gap:clamp(14px,1.4vw,20px);
 }
 .ms-card{

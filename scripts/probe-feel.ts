@@ -54,7 +54,7 @@ async function main() {
   await page.screenshot({ path: 'shots/12-final-clean.png' })
 
   // 5. Route content assertions
-  for (const [path, sel] of [['/lab', '.lab-title'], ['/observatory', '.obs-title'], ['/how-it-works', '.hiw-title']] as const) {
+  for (const [path, sel] of [['/lab', '.sl-title'], ['/observatory', '.obs-title'], ['/how-it-works', '.hiw-title']] as const) {
     await page.goto(BASE + path)
     await page.waitForSelector(sel, { timeout: 30000 })
     console.log(path, 'renders', sel, 'OK')

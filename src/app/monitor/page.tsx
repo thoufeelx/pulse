@@ -94,7 +94,11 @@ function MonitorSearch() {
       const text = await res.text()
       let data: unknown = null
       try { data = text ? JSON.parse(text) : null } catch { data = null }
-      if (!res.ok || !data || typeof data !== 'object' || !('monitor' in data)) throw new Error('Failed to start monitoring, please try again')
+      if (!res.ok) {
+        const errMsg = data && typeof data === 'object' && 'error' in data ? String(data.error) : `HTTP ${res.status}`
+        throw new Error(errMsg)
+      }
+      if (!data || typeof data !== 'object' || !('monitor' in data)) throw new Error('Invalid response from server')
       router.push(`/monitor/${(data as { monitor: { id: string } }).monitor.id}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to start monitoring, please try again')
@@ -119,7 +123,7 @@ function MonitorSearch() {
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
 
       <div className="mm-bg" aria-hidden="true">
-        <img src="/last.jpeg" alt="" draggable={false} />
+        <img src="/last.webp" alt="" draggable={false} />
         <div className="mm-bg-veil" />
       </div>
 
@@ -458,7 +462,8 @@ const CSS = `
 }
 .mm-grid{
   display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
+  /* min() keeps the single-column case inside narrow viewports (320-340px). */
+  grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));
   gap:clamp(14px,1.4vw,20px);
 }
 .mm-card{

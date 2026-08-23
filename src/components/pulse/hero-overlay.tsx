@@ -98,8 +98,8 @@ const CSS = `
 .ph-nav span::after{content:"";position:absolute;left:0;bottom:-2px;width:100%;height:1.5px;background:var(--ph-red);transform:scaleX(0);transform-origin:right;transition:transform .4s cubic-bezier(.22,1,.36,1);}
 .ph-nav span:hover::after,.ph-nav span:active::after{transform:scaleX(1);transform-origin:left;}
 .ph-nav span:hover,.ph-nav span:active{color:var(--ph-red);}
-.ph-nav span.active{color:var(--ph-red);}
-.ph-nav span.active::after{transform:scaleX(1);transform-origin:left;}
+.ph-nav span:focus-visible{outline:none;color:var(--ph-red);}
+.ph-nav span:focus-visible::after{transform:scaleX(1);transform-origin:left;}
 .ph-main{position:relative;z-index:5;display:flex;flex-direction:column;flex:1;}
 .ph-bg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
 .ph-bg span{position:absolute;color:var(--ph-red);font-family:var(--font-poppins),'Poppins',sans-serif;opacity:.18;display:block;animation:ph-drift 7s ease-in-out infinite;}
@@ -200,12 +200,9 @@ const CSS = `
 }
 .ph-reveal{opacity:0;transform:translateY(26px);transition:opacity .8s cubic-bezier(.22,1,.36,1),transform .8s cubic-bezier(.22,1,.36,1);}
 .ph-reveal.show{opacity:1;transform:translateY(0);}
-@media (max-width:720px){
-  .ph-card{padding:24px 20px;}
-  .ph-nav{display:none;}
-  .ph-headline{font-size: clamp(32px, 8vw, 44px);}
-  .ph-hero-row{gap:14px;}
-}
+/* DETECT / HEAL feature columns (desktop) — width lives here, not inline, so
+   the mobile system can restructure them freely. */
+.ph-feat{width:clamp(220px,22vw,400px);}
 
 /* HOW IT WORKS closing chapter */
 .ph-how{
@@ -319,8 +316,7 @@ const CSS = `
   color:rgba(255,255,255,.58);
 }
 @media (max-width:720px){
-  .ph-how-inner{flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:32px; overflow-y:auto;}
-  .ph-how-word{font-size:clamp(48px,13vw,72px);}
+  /* (HIW mobile geometry lives in the consolidated mobile system below) */
 }
 @media (prefers-reduced-motion: reduce){
   .ph-how{transition:none; transform:none;}
@@ -438,6 +434,16 @@ const CSS = `
   transform:translateY(-1px);
 }
 .ph-search .ph-search-go:active{transform:translateY(0) scale(.96);}
+.ph-trust-ticker{
+  font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  font-size:clamp(10px,0.75vw,12px);
+  letter-spacing:.22em;
+  color:rgba(125,211,168,.9);
+  border:1px solid rgba(125,211,168,0.3);
+  background:rgba(125,211,168,0.06);
+  border-radius:999px;
+  padding:8px 18px;
+}
 .ph-search-hint{
   font-family:var(--font-inter),'Inter',sans-serif;
   font-size:clamp(11px,0.8vw,13px);
@@ -480,18 +486,84 @@ const CSS = `
   .ph-final .ph-search{animation:none;}
 }
 
-/* Portrait lock overlay */
-.ph-portrait-lock{
-  position:fixed;inset:0;z-index:1000;
-  background:#000;color:#fff;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;
-  font-family:var(--font-inter),'Inter',sans-serif;
-  text-align:center;padding:24px;
+/* ============================================================
+   MOBILE — purpose-built layouts, not a PC squeeze.
+   Portrait phones get their own type scale, a single-column
+   editorial rhythm, stacked feature cards with colored rails,
+   and touch-sized targets. The desktop cinematic is untouched:
+   every rule here lives inside max-width queries.
+   ============================================================ */
+@media (max-width:720px){
+  /* Chrome: compact bar, tap-friendly Start pill, no nav crowd */
+  .ph-card{padding:16px 18px 20px;}
+  .ph-header{gap:10px;}
+  .ph-nav{display:none;}
+  .ph-logo{font-size:15px;gap:7px;}
+  .ph-logo .mark{width:20px;height:20px;font-size:10px;}
+  .ph-contact{font-size:12px;padding:4px 4px 4px 12px;}
+  .ph-contact .dot{width:24px;height:24px;font-size:12px;}
+  .ph-footer{padding:0 18px 14px;}
+  .ph-scroll{font-size:10.5px;}
+
+  /* Watermark title scales to the screen instead of clipping past it */
+  .ph-title{font-size:min(26vw,110px);letter-spacing:.06em;}
+
+  /* Eyebrows become compact chips */
+  .ph-eyebrow,.ph-eyebrow-grey,.ph-eyebrow-red,.ph-eyebrow-green{
+    font-size:9.5px;letter-spacing:2.2px;padding:5px 0;margin-bottom:16px;
+  }
+
+  /* HERO — one column, headline first, readout card below */
+  .ph-hero-row{flex-direction:column;align-items:stretch;gap:22px;}
+  .ph-headline{font-size:clamp(30px,9.5vw,40px);letter-spacing:-.5px;line-height:1.08;}
+  .ph-headline-sm{font-size:19px;}
+  .ph-headline-sub{max-width:60ch;margin-top:10px;font-size:13.5px;line-height:1.66;}
+  .ph-cta-row{margin-top:22px;}
+  .ph-cta{font-size:13.5px;padding:6px 6px 6px 18px;}
+  .ph-cta .dot{width:28px;height:28px;font-size:13px;}
+
+  /* The breakage readout — full-width terminal card */
+  .ph-break-panel{min-width:0;width:100%;font-size:11px;line-height:1.75;padding:14px 15px;}
+
+  /* Bridge — tighter edges, same edge-anchored drama */
+  .ph-bridge-cols{padding:0 18px;}
+  .ph-bridge span{font-size:clamp(26px,8.6vw,38px);}
+
+  /* DETECT / HEAL — stacked cards with colored identity rails */
+  .ph-feat{width:auto;padding:16px 16px 18px;background:rgba(255,255,255,0.03);
+    border:1px solid rgba(255,255,255,0.09);border-left:3px solid var(--ph-red);border-radius:12px;}
+  .ph-feat.is-heal{border-left-color:var(--ph-green);}
+  .ph-feat .ph-eyebrow-grey{margin-bottom:10px;}
+  .ph-feat .ph-headline-sub{margin-top:8px;font-size:13px;color:rgba(255,255,255,0.68);}
+
+  /* HOW IT WORKS — vertical chapter; word on top, steps below, all readable */
+  .ph-how{inset:14px;}
+  .ph-how-inner{flex-direction:column;align-items:flex-start;justify-content:flex-start;
+    gap:20px;padding:26px 22px 30px;overflow-y:auto;-webkit-overflow-scrolling:touch;}
+  .ph-how-word{font-size:clamp(44px,15vw,64px);line-height:.95;}
+  .ph-how-right{width:100%;flex:1 1 auto;padding:0;gap:12px;}
+  .ph-how-step h3{font-size:14.5px;}
+  .ph-how-step p{font-size:12.5px;line-height:1.6;max-width:none;}
+  .ph-how-next-text{font-size:17vw;}
+  .ph-how-next-sub{font-size:10px;letter-spacing:.24em;}
+
+  /* FINAL FRAME — thumb-sized search, no iOS input zoom */
+  .ph-final-bar{bottom:max(24px,env(safe-area-inset-bottom));gap:12px;width:min(560px,92vw);}
+  .ph-final-title{font-size:min(21vw,84px);letter-spacing:.08em;margin-bottom:4px;}
+  .ph-search{padding:9px 9px 9px 12px;border-radius:26px;}
+  .ph-search .ph-search-icon{width:32px;height:32px;font-size:14px;}
+  .ph-search input{font-size:16px;} /* ≥16px prevents iOS focus zoom-in */
+  .ph-search-go{font-size:13px;padding:9px 16px;}
+  .ph-trust-ticker{font-size:9.5px;letter-spacing:1.4px;padding:7px 14px;text-align:center;}
+  .ph-search-hint{font-size:10px;margin-top:2px;}
+  .ph-search-chips{gap:8px;}
+  .ph-search-chip{font-size:11.5px;padding:7px 13px;}
 }
-.ph-portrait-lock svg{width:80px;height:80px;margin-bottom:24px;color:var(--ph-red);animation:rotate-hint 2s ease-in-out infinite;}
-@keyframes rotate-hint{0%,100%{transform:rotate(-15deg);}50%{transform:rotate(15deg);}}
-.ph-portrait-lock h2{font-size:clamp(20px,5vw,28px);margin-bottom:12px;font-weight:600;}
-.ph-portrait-lock p{font-size:clamp(14px,3.5vw,18px);color:var(--ph-muted);max-width:280px;line-height:1.5}
+@media (max-width:380px){
+  .ph-headline{font-size:27px;}
+  .ph-bridge span{font-size:23px;}
+  .ph-how-word{font-size:40px;}
+}
 `
 
 export default function HeroOverlay() {
@@ -508,10 +580,43 @@ export default function HeroOverlay() {
   const [howStep, setHowStep] = useState(-1)
   const [wallOpacity, setWallOpacity] = useState(0)
   const [textOpacity, setTextOpacity] = useState(0)
-  const [titleOpacity, setTitleOpacity] = useState(0)
+  // Title fade runs every scroll frame — written straight to the DOM node
+  // instead of per-frame React state updates.
+  const titleRef = useRef<HTMLDivElement>(null)
+  let lastTitleOpacity = -1
+  const applyTitle = (value: number) => {
+    if (Math.abs(value - lastTitleOpacity) <= 0.005) return
+    lastTitleOpacity = value
+    const el = titleRef.current
+    if (!el) return
+    el.style.opacity = String(value)
+    const mask = `linear-gradient(to bottom, #000 0%, #000 ${Math.max(0, value * 100 - 14)}%, transparent ${value * 100 + 14}%)`
+    el.style.webkitMaskImage = mask
+    el.style.maskImage = mask
+  }
   const [isPortraitMobile, setIsPortraitMobile] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
+  // Live trust line from the real production database — rendered only when
+  // there is something true to say (no fabricated zeros-bragging).
+  const [trustLine, setTrustLine] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/healing?limit=1')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { stats?: { verifiedObservations?: number; recovered?: number; totalHeals?: number } } | null) => {
+        if (cancelled || !d?.stats) return
+        const { verifiedObservations, recovered, totalHeals } = d.stats
+        if ((verifiedObservations ?? 0) > 0) {
+          const parts = [`✓ ${verifiedObservations} VERIFIED PRICES PUBLISHED`]
+          if ((totalHeals ?? 0) > 0) parts.push(`${recovered}/${totalHeals} BREAKS RECOVERED`)
+          setTrustLine(parts.join(' · '))
+        }
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
 
   const goToMonitor = (q?: string) => {
     const query = (q ?? searchQuery).trim()
@@ -528,11 +633,14 @@ export default function HeroOverlay() {
       setIsPortraitMobile(isPortrait)
     }
 
+    // Scroll range only changes on resize (fixed-height track) — cache it so
+    // the scroll handler never touches layout.
+    let maxScroll = document.documentElement.scrollHeight - window.innerHeight
+
     const onScroll = () => {
       cancelAnimationFrame(raf)
       raf = requestAnimationFrame(() => {
-        const max = document.documentElement.scrollHeight - window.innerHeight
-        const progress = max > 0 ? window.scrollY / max : 0
+        const progress = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0
 
         // Title: fade in after ~2-3 scrolls, fade out before first section and back at top
         let titleOpacityValue = 0
@@ -546,7 +654,7 @@ export default function HeroOverlay() {
           }
         }
         titleOpacityValue = Math.max(0, Math.min(1, titleOpacityValue))
-        setTitleOpacity((prev) => (Math.abs(prev - titleOpacityValue) > 0.01 ? titleOpacityValue : prev))
+        applyTitle(titleOpacityValue)
 
         // First content: visible between REVEAL_AT and HIDE_AT
         const shouldShow = progress >= REVEAL_AT && progress < HIDE_AT
@@ -621,6 +729,7 @@ export default function HeroOverlay() {
 
     const onResize = () => {
       checkScreen()
+      maxScroll = document.documentElement.scrollHeight - window.innerHeight
       onScroll()
     }
 
@@ -651,11 +760,13 @@ export default function HeroOverlay() {
       const max = document.documentElement.scrollHeight - window.innerHeight
       window.scrollTo({ top: max * (BOX_REVEAL_AT + 0.012), behavior: 'smooth' })
     } else if (label === 'Monitors' || label === 'History') {
-      window.location.href = '/monitors'
+      // Client-side navigation keeps the frame cache warm — a full reload
+      // would re-fetch 32MB of cinema frames.
+      router.push('/monitors')
     } else if (label === 'Observatory') {
-      window.location.href = '/observatory'
+      router.push('/observatory')
     } else if (label === 'Resilience Lab') {
-      window.location.href = '/lab'
+      router.push('/lab')
     } else if (label === 'Monitor' || label === 'Start Monitoring') {
       const max = document.documentElement.scrollHeight - window.innerHeight
       window.scrollTo({ top: max, behavior: 'smooth' })
@@ -674,7 +785,14 @@ export default function HeroOverlay() {
     let raf = 0
     let active = false
 
-    const maxScroll = () => document.documentElement.scrollHeight - window.innerHeight
+    // Cached range (fixed-height track) — refreshed on resize, never read
+    // inside the wheel hot path.
+    let maxScrollValue = document.documentElement.scrollHeight - window.innerHeight
+    const onResizeCache = () => {
+      maxScrollValue = document.documentElement.scrollHeight - window.innerHeight
+    }
+    window.addEventListener('resize', onResizeCache, { passive: true })
+    const maxScroll = () => maxScrollValue
 
     const loop = () => {
       current += (target - current) * 0.16
@@ -719,21 +837,15 @@ export default function HeroOverlay() {
     return () => {
       window.removeEventListener('wheel', onWheel)
       window.removeEventListener('scroll', onExternalScroll)
+      window.removeEventListener('resize', onResizeCache)
       cancelAnimationFrame(raf)
     }
   }, [isPortraitMobile])
 
   if (isPortraitMobile) {
-    return (
-      <div className="ph-portrait-lock" style={{ pointerEvents: 'auto' }}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M17 18a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5h5"/>
-          <path d="M12 4v16"/>
-        </svg>
-        <h2>Rotate your device</h2>
-        <p>This experience is designed for a larger screen. Turn your phone to landscape for better performance.</p>
-      </div>
-    )
+    // Compact viewports run the SAME cinematic — the overlay below restyles
+    // itself through the ≤720px media queries (stacked chapters, touch-sized
+    // controls). One code path, every screen.
   }
 
   return (
@@ -757,11 +869,17 @@ export default function HeroOverlay() {
             <span>PUL<span className="dna">SE</span></span>
           </div>
           <nav className="ph-nav">
-            <span onClick={() => handleNavClick('Home')}>Home</span>
-            <span onClick={() => handleNavClick('How It Works')}>How It Works</span>
-            <span onClick={() => handleNavClick('Monitors')}>Monitors</span>
-            <span onClick={() => handleNavClick('Resilience Lab')}>Resilience Lab</span>
-            <span onClick={() => handleNavClick('Observatory')}>Observatory</span>
+            {['Home', 'How It Works', 'Monitors', 'Resilience Lab', 'Observatory'].map((label) => (
+              <span
+                key={label}
+                role="button"
+                tabIndex={0}
+                onClick={() => handleNavClick(label)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleNavClick(label) } }}
+              >
+                {label}
+              </span>
+            ))}
           </nav>
           <div className="ph-contact" onClick={() => handleNavClick('Start Monitoring')}>
             Start Monitoring
@@ -782,14 +900,7 @@ export default function HeroOverlay() {
           </div>
 
           {/* PULSE Title - foggy top-to-bottom reveal on scroll */}
-          <div
-            className="ph-title"
-            style={{
-              opacity: titleOpacity,
-              WebkitMaskImage: `linear-gradient(to bottom, #000 0%, #000 ${Math.max(0, titleOpacity * 100 - 14)}%, transparent ${titleOpacity * 100 + 14}%)`,
-              maskImage: `linear-gradient(to bottom, #000 0%, #000 ${Math.max(0, titleOpacity * 100 - 14)}%, transparent ${titleOpacity * 100 + 14}%)`,
-            }}
-          >
+          <div className="ph-title" ref={titleRef}>
             PULSE
           </div>
 
@@ -847,7 +958,7 @@ export default function HeroOverlay() {
             <div className={secondRevealCls()} style={{ transitionDelay: '0ms' }}>
               <div className="ph-hero-row" style={{ alignItems: 'flex-start', justifyContent: 'space-between', gap: 'clamp(40px,5vw,80px)' }}>
                 {/* Left side: DETECT */}
-                <div style={{ width: 'clamp(220px,22vw,400px)' }}>
+                <div className="ph-feat">
                   <div className="ph-eyebrow-grey">| &nbsp;PULSE DETECTS&nbsp; |</div>
                   <div className="ph-headline-sm">
                     Set It. Forget It. Get Notified.
@@ -858,7 +969,7 @@ export default function HeroOverlay() {
                 </div>
 
                 {/* Right side: HEAL */}
-                <div style={{ width: 'clamp(220px,22vw,400px)' }}>
+                <div className="ph-feat is-heal">
                   <div className="ph-eyebrow-grey">| &nbsp;BRIGHT DATA HEALS&nbsp; |</div>
                   <div className="ph-headline-sm">
                     When a Scraper Dies, PULSE Rebuilds It
@@ -873,7 +984,7 @@ export default function HeroOverlay() {
         </main>
 
         <footer className="ph-footer">
-          <div className="ph-scroll">↓ Scroll to explore</div>
+          {howPhase !== 'dismiss' && <div className="ph-scroll">↓ Scroll to explore</div>}
           <div style={{ width: 90 }} />
         </footer>
       </div>
@@ -881,7 +992,7 @@ export default function HeroOverlay() {
       {/* Final frame — appears instantly the moment the box starts sliding up */}
       {howPhase === 'dismiss' && (
         <div className="ph-final" aria-hidden={false}>
-          <img src="/last.jpeg" alt="" draggable={false} />
+          <img src="/last.webp" alt="" draggable={false} />
           <div className="ph-final-bar">
             <div className="ph-final-title">PULSE</div>
             <form className="ph-search" onSubmit={(e) => { e.preventDefault(); goToMonitor() }}>
@@ -898,6 +1009,9 @@ export default function HeroOverlay() {
                 Monitor ↗
               </button>
             </form>
+            {trustLine && (
+              <div className="ph-trust-ticker" suppressHydrationWarning>{trustLine}</div>
+            )}
             <div className="ph-search-hint">Try one of these</div>
             <div className="ph-search-chips">
               {SUGGESTED_SEARCHES.map((s) => (

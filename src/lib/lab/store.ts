@@ -39,6 +39,19 @@ export interface LabContract {
   anomalyRule: string
 }
 
+/**
+ * Client-stepped healing state. Bright Data keeps the repair job server-side
+ * between requests, so a Vercel function only ever performs ONE cheap step per
+ * invocation (poll progress / approve at the gate / verify the re-run) and the
+ * browser drives the sequence by polling /api/lab/store/heal-step.
+ */
+export type HealJobPhase = 'triggered' | 'gate_approved' | 'verifying'
+
+export interface HealJob {
+  phase: HealJobPhase
+  startedAt: string
+}
+
 export interface LabSession {
   id: string
   sourceType: 'AMAZON' | 'FLIPKART' | 'WEB'
@@ -56,6 +69,7 @@ export interface LabSession {
   mutatedRaw: Record<string, unknown> | null
   validationOutcome: Record<string, unknown> | null
   healingEventId: string | null
+  healJob?: HealJob | null
   healedPrice: number | null
   recoveryNote: string | null
   events: LabEvent[]
